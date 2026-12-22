@@ -18617,4 +18617,20 @@ coop_scripts = [
        (party_set_icon, ":party_no", ":icon"),
      (try_end),
    ]),
+
+  # Client: send a marketplace trade as soon as a center menu is back.
+  # Simple triggers do not run while a menu is open, so the close poller only
+  # sees the trade after leaving the center: quitting first lost it, and a
+  # second merchant overwrote its baseline. A menu's code runs again when the
+  # window opened from it closes. inv_screen_open is set by wse_window_opened,
+  # so it proves the trade window really was up.
+  ("coop_trade_send_from_menu",
+   [
+     (try_begin),
+       (eq, "$g_coop_trade_screen_open", 1),
+       (eq, "$g_coop_inv_screen_open", 1),
+       (assign, "$g_coop_trade_screen_open", 2),
+       (call_script, "script_coop_trade_client_diff_and_send"),
+     (try_end),
+   ]),
 ]

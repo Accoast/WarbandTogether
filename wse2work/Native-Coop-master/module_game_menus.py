@@ -14689,6 +14689,8 @@ game_menus = [
             (ge, ":my_player", 0),
             (player_get_party_id, "$g_coop_my_party", ":my_player"),
         (try_end),
+        # The village elder's trade opens from this menu.
+        (call_script, "script_coop_trade_send_from_menu"),
         (str_store_party_name, s1, "$g_coop_center_party"),
         (try_begin),
             (eq, "$g_coop_center_type", coop_center_type_town),
@@ -14993,6 +14995,7 @@ game_menus = [
     "Choose a merchant to trade with:",
     "none",
     [
+        (call_script, "script_coop_trade_send_from_menu"),
         (set_background_mesh, "mesh_pic_town1"),
     ],
     [

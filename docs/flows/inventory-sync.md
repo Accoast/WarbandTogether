@@ -168,6 +168,8 @@ already covered by `docs/archive/RE_NATIVE_SCREENS.md`; no new engine RE require
   (`coop_ev_cli_trade_change` inverse) and `trade_done` ends with the full
   inventory push; a trade close suppresses the client's local inventory
   diff (trade-close poller block runs before the inventory-close block).
+  A marketplace trade is sent earlier, by `coop_trade_send_from_menu` when the
+  center menu's code runs again after the trade window; the poller is the fallback.
   Inside a visit scene (`$g_coop_in_local_visit`) the inventory key is
   blocked (`coop_visit_inventory_block`,
   `module_coop_mission_templates.py:44`, `cfef13a`) and only the scene's

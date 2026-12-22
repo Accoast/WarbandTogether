@@ -268,6 +268,9 @@ multiplayer_event_multiplayer_campaign_server_event_quest_lords = 62
 multiplayer_event_multiplayer_campaign_server_event_wage_report = 63
 # captivity: captor party, state, pending ransom
 multiplayer_event_multiplayer_campaign_server_event_captivity_state = 64
+# Answer to prisoners_sell / prisoners_recruit: int1 = coop_prisoners_*
+# (module_constants.py), int2 and int3 as listed there.
+multiplayer_event_multiplayer_campaign_server_event_prisoners_result = 69
 # Party morale (coop_set_party_morale): int1 = morale, int2 = change + 128,
 # int3 = reason (coop_morale_reason_*). Sent at hydrate, creation and drift.
 multiplayer_event_multiplayer_campaign_server_event_party_morale = 65
@@ -371,6 +374,11 @@ multiplayer_event_multiplayer_campaign_debug_declare_war = 40
 
 # Castle captivity: the player's answer to a ransom offer (a = 1 pay, 0 refuse).
 multiplayer_event_multiplayer_campaign_captivity_ransom_answer = 41
+
+# Prisoners, from the center menu: sell every regular one (towns), or offer
+# them a place in the party. a = center.
+multiplayer_event_multiplayer_campaign_prisoners_sell    = 42
+multiplayer_event_multiplayer_campaign_prisoners_recruit = 43
 
 #multiplayer message types
 multiplayer_message_type_auto_team_balance_done      = 2

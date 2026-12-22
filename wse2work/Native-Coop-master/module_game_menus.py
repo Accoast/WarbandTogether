@@ -14727,6 +14727,24 @@ game_menus = [
               multiplayer_event_multiplayer_campaign_request_recruit, "$g_coop_center_party", 0),
       ]),
 
+      ("coop_center_sell_prisoners",
+      [
+          (eq, "$g_coop_center_type", coop_center_type_town),
+      ],
+      "Sell your prisoners.",
+      [
+          (multiplayer_send_2_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
+              multiplayer_event_multiplayer_campaign_prisoners_sell, "$g_coop_center_party"),
+      ]),
+
+      ("coop_center_recruit_prisoners",
+      [],
+      "Offer your prisoners a place in your party.",
+      [
+          (multiplayer_send_2_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
+              multiplayer_event_multiplayer_campaign_prisoners_recruit, "$g_coop_center_party"),
+      ]),
+
       ("coop_center_village_trade",
       [
           (eq, "$g_coop_center_type", coop_center_type_village),

@@ -2073,6 +2073,14 @@ coop_wage_week_hours = 168
 # consumers) print native's gained/lost line.
 coop_morale_reason_drift = 0
 coop_morale_reason_sync  = 1
+coop_morale_reason_prisoners = 3
+# ch125 prisoners_result: int1, then what int2 and int3 carry.
+coop_prisoners_none     = 0  # no regular prisoners
+coop_prisoners_sold     = 1  # count, the player's new gold
+coop_prisoners_joined   = 2  # troop, count
+coop_prisoners_rejected = 3  # nobody accepts
+coop_prisoners_wait     = 4  # hours until the next offer
+coop_prisoners_full     = 5  # no room in the party
 coop_morale_reason_no_food = 2
 # Client-side quest slot: the server's looter kill count (ev 58). Native
 # reads an engine per-player counter instead, which coop cannot use.

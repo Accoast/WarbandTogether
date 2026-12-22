@@ -273,6 +273,9 @@ multiplayer_event_multiplayer_campaign_server_event_captivity_state = 64
 multiplayer_event_multiplayer_campaign_server_event_party_morale = 65
 # Item amount of one consumable slot (coop_send_slot_amount): int1 = slot, int2 = amount.
 multiplayer_event_multiplayer_campaign_server_event_inv_slot_amount = 66
+# Gender of a player's character (coop_sync_player_gender): int1 = player,
+# int2 = troop type (0 male, 1 female). The engine does not replicate it.
+multiplayer_event_multiplayer_campaign_server_event_player_gender = 67
 
 #multiplayer campaign client events
 multiplayer_event_multiplayer_campaign_leave_encounter = 0

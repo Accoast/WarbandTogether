@@ -8107,6 +8107,8 @@ coop_scripts = [
        (assign, reg2, ":xp"),
        (assign, reg3, ":player_no"),
        (display_message, "@[CHAR SAVE] player {reg3}: level={reg1} xp={reg2}"),
+       (troop_get_type, ":gender", ":troop_no"),
+       (dict_set_int, "$coop_char_dict", "@char_gender", ":gender"),
        (dict_set_int, "$coop_char_dict", "@char_level", ":level"),
        (dict_set_int, "$coop_char_dict", "@char_xp", ":xp"),
 
@@ -8459,6 +8461,11 @@ coop_scripts = [
            (assign, reg0, 0),
        (else_try),
            # Apply saved data to troop
+
+           # Gender. The troop may still hold another character's, so male is
+           # set too; characters saved before the key existed load as male.
+           (dict_get_int, ":gender", "$coop_char_dict", "@char_gender", 0),
+           (troop_set_type, ":troop_no", ":gender"),
 
            # Attributes -- raise by +1 in loop to avoid engine XP inflation
            (try_for_range, ":attr", 0, num_coop_attrs),
@@ -9928,6 +9935,8 @@ coop_scripts = [
        # Wages: the client's debt mirror, before the char push carries the
        # gold. Time away is never charged (played = 0).
        (call_script, "script_coop_wage_tick", ":player_no", 1, 0),
+
+       (call_script, "script_coop_sync_player_gender", ":player_no"),
 
        # Char sync must precede the inventory pushes: the engine bounds
        # troop_set_inventory_slot by getNumInventorySlots()+10 (skill-derived,
@@ -14718,6 +14727,7 @@ coop_scripts = [
             (player_get_slot, ":earlylife", ":player_no", 57),
             (call_script, "script_coop_apply_character_creation", ":player_no", ":gender", ":father", ":earlylife", ":adulthood", ":reason"),
             (player_set_slot, ":player_no", slot_player_coop_char_state, coop_char_state_ready),
+            (call_script, "script_coop_sync_player_gender", ":player_no"),
             # Char sync first (fresh attrs/skills/profs): keeps the next
             # C-screen snapshot in step with server state, and the engine
             # bounds inventory-slot writes by the skill-derived capacity --
@@ -16230,6 +16240,12 @@ coop_scripts = [
             (store_script_param, ":p3", 3),
             (store_script_param, ":p4", 4),
             (call_script, "script_coop_morale_client_recv", ":p2", ":p3", ":p4"),
+        (else_try),
+            (eq, ":event_type", multiplayer_event_multiplayer_campaign_server_event_player_gender),  # 67
+            (store_script_param, ":p2", 2),
+            (store_script_param, ":p3", 3),
+            (store_add, ":troop_no", multiplayer_campaign_player_troops_begin, ":p2"),
+            (troop_set_type, ":troop_no", ":p3"),
 		(try_end),
     ]),
 
@@ -18631,6 +18647,30 @@ coop_scripts = [
        (eq, "$g_coop_inv_screen_open", 1),
        (assign, "$g_coop_trade_screen_open", 2),
        (call_script, "script_coop_trade_client_diff_and_send"),
+     (try_end),
+   ]),
+
+  # Server: tell every client this player's gender, and this client everyone
+  # else's (it may have joined after them). Clients draw the character window,
+  # town visits and local battles from their own copy of the player troops.
+  # A character still in creation has no gender yet: nothing is sent for it.
+  ("coop_sync_player_gender",
+   [
+     (store_script_param, ":player_no", 1),
+     (try_for_players, ":other", 1),
+       (try_begin),
+         (player_slot_eq, ":player_no", slot_player_coop_char_state, coop_char_state_ready),
+         (store_add, ":troop_no", multiplayer_campaign_player_troops_begin, ":player_no"),
+         (troop_get_type, ":gender", ":troop_no"),
+         (multiplayer_send_3_int_to_player, ":other", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_player_gender, ":player_no", ":gender"),
+       (try_end),
+       (try_begin),
+         (neq, ":other", ":player_no"),
+         (player_slot_eq, ":other", slot_player_coop_char_state, coop_char_state_ready),
+         (store_add, ":troop_no", multiplayer_campaign_player_troops_begin, ":other"),
+         (troop_get_type, ":gender", ":troop_no"),
+         (multiplayer_send_3_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_player_gender, ":other", ":gender"),
+       (try_end),
      (try_end),
    ]),
 ]

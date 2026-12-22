@@ -914,5 +914,6 @@ script_coop_ev_cli_debug_declare_war = 912
 script_coop_client_return_to_campaign = 913
 script_coop_update_party_icon = 914
 script_coop_trade_send_from_menu = 915
+script_coop_sync_player_gender = 916
 
 

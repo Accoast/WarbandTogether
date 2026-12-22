@@ -165,6 +165,16 @@ coop_scripts = [
         (dict_get_int, "$coop_cloud", "$coop_dict", "@map_cloud"),
         (dict_get_int, "$coop_haze", "$coop_dict", "@map_haze"),
         (dict_get_int, "$coop_rain", "$coop_dict", "@map_rain"),#0=none 1=rain 2=snow
+        # Every client sets its own sky in ti_before_mission_start, so it needs
+        # these before the scene restart that follows this load.
+        (get_max_players, ":num_players"),
+        (try_for_range, ":cur_player", 1, ":num_players"),
+          (player_is_active, ":cur_player"),
+          (multiplayer_send_2_int_to_player, ":cur_player", multiplayer_event_coop_send_to_player, coop_event_set_scene_1, "$coop_time_of_day"),
+          (multiplayer_send_2_int_to_player, ":cur_player", multiplayer_event_coop_send_to_player, coop_event_set_scene_2, "$coop_rain"),
+          (multiplayer_send_2_int_to_player, ":cur_player", multiplayer_event_coop_send_to_player, coop_event_set_scene_3, "$coop_cloud"),
+          (multiplayer_send_2_int_to_player, ":cur_player", multiplayer_event_coop_send_to_player, coop_event_set_scene_4, "$coop_haze"),
+        (try_end),
 
         (assign, "$g_multiplayer_ready_for_spawning_agent", 0), #dont start battle yet
         (assign, "$coop_round", coop_round_battle),

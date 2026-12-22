@@ -911,5 +911,6 @@ script_coop_apply_server_cfg = 909
 script_coop_debug_list_infested = 910
 script_coop_ev_cli_debug_teleport = 911
 script_coop_ev_cli_debug_declare_war = 912
+script_coop_client_return_to_campaign = 913
 
 

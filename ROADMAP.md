@@ -196,7 +196,7 @@ Everything left, including meta and reports.
 
 | Feature | Area | Status | Note |
 |---|---|---|---|
-| Party icon on the map (rider, camp) | Travel & world map | Planned | Your party always shows the walking icon on the map, even when you ride. |
+| Party icon on the map (rider, camp) | Travel & world map | Partly works | Your party shows the rider icon while you have a horse equipped; the camp icon is still missing. |
 | Sea travel | Travel & world map | Not in coop | Sea travel is a cheat-only option in native Warband and is not part of coop. |
 | Battle XP roll matches native's range | Combat | Known issue | Internal: battle XP can come out up to 1 percent higher than in single player. |
 | Zendar, the inn, the salt mine and Dhorak Keep | Towns | Not in coop | Places that native Warband never shows on the map are not part of coop. |

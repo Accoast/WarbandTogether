@@ -18405,6 +18405,7 @@ coop_scripts = [
        (store_script_param, ":player_no", 1),
        (call_script, "script_coop_send_equipment_to_client", ":player_no"),
        (call_script, "script_coop_send_inventory_to_client", ":player_no"),
+       (call_script, "script_coop_update_party_icon", ":player_no"),
    ]),
 
    ("coop_send_party_upgradeable_to_client",
@@ -18591,5 +18592,29 @@ coop_scripts = [
   ("coop_client_return_to_campaign",
    [
      (assign, "$g_coop_return_to_campaign", 1),
+   ]),
+
+  # Server: rider or walking icon on the map, by the equipped horse. Native's
+  # per-frame trigger is single player only. On the campaign server
+  # party_set_icon broadcasts the party's flags (the icon is their low byte)
+  # to every client, so only call it on a change.
+  ("coop_update_party_icon",
+   [
+     (store_script_param, ":player_no", 1),
+     (player_get_troop_id, ":troop_no", ":player_no"),
+     (player_get_party_id, ":party_no", ":player_no"),
+     (try_begin),
+       (ge, ":troop_no", 0),
+       (gt, ":party_no", 0),
+       (troop_get_inventory_slot, ":horse", ":troop_no", ek_horse),
+       (assign, ":icon", "icon_player"),
+       (try_begin),
+         (gt, ":horse", 0),
+         (assign, ":icon", "icon_player_horseman"),
+       (try_end),
+       (party_get_icon, ":cur_icon", ":party_no"),
+       (neq, ":cur_icon", ":icon"),
+       (party_set_icon, ":party_no", ":icon"),
+     (try_end),
    ]),
 ]

@@ -111,6 +111,9 @@ sequenceDiagram
   save `:17987`, revert + re-push `:17989–18029`); both re-derive amounts first.
 - Simple triggers pause during native windows, so `open==1` observed by the
   per-frame trigger means "the screen just closed" (last trigger in `module_simple_triggers.py`).
+- **Close order: character before inventory or trade.** `coop_char_send_if_closed`
+  runs before each of those sends: a raised Inventory Management adds bag slots, and
+  the server drops writes to slots above its own capacity (see join push order below).
 - Item modifiers travel with every hop: ev 14/15/25 payloads and the char
   dict all carry imod. Amounts ride ev 66 and the dict, never ev 14.
 - **Join push order: char sync before inventory.** The engine bounds

@@ -18646,6 +18646,7 @@ coop_scripts = [
        (eq, "$g_coop_trade_screen_open", 1),
        (eq, "$g_coop_inv_screen_open", 1),
        (assign, "$g_coop_trade_screen_open", 2),
+       (call_script, "script_coop_char_send_if_closed"),
        (call_script, "script_coop_trade_client_diff_and_send"),
      (try_end),
    ]),
@@ -18671,6 +18672,21 @@ coop_scripts = [
          (troop_get_type, ":gender", ":troop_no"),
          (multiplayer_send_3_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_player_gender, ":other", ":gender"),
        (try_end),
+     (try_end),
+   ]),
+
+  # Client: send the character screen's changes if it closed and they are still
+  # waiting. Runs before every inventory or trade send: a raised Inventory
+  # Management adds bag slots, and the server silently drops an item written to
+  # a slot it does not know about yet.
+  ("coop_char_send_if_closed",
+   [
+     (try_begin),
+       (eq, "$g_coop_char_screen_open", 1),
+       (eq, "$g_coop_char_snap_ready", 1),
+       (assign, "$g_coop_char_screen_open", 2),
+       (assign, "$g_coop_char_snap_ready", 0),
+       (call_script, "script_coop_char_client_diff_and_send"),
      (try_end),
    ]),
 ]

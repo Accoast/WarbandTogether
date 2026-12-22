@@ -4754,13 +4754,7 @@ simple_triggers = [
       # means the character screen just closed (same pattern as inventory).
       # snap_ready gate remains: if the server push hasn't arrived yet,
       # we wait until it does before running the diff.
-      (try_begin),
-          (eq, "$g_coop_char_screen_open", 1),
-          (eq, "$g_coop_char_snap_ready", 1),
-          (assign, "$g_coop_char_screen_open", 2),
-          (assign, "$g_coop_char_snap_ready", 0),
-          (call_script, "script_coop_char_client_diff_and_send"),
-      (try_end),
+      (call_script, "script_coop_char_send_if_closed"),
 
       # --- Trade screen close ---
       # trade_screen_open: 0=idle, 1=open (set when trade_sync_done received),
@@ -4867,6 +4861,7 @@ simple_triggers = [
       (neq, "$g_coop_trade_screen_open", 1),
       (assign, "$g_coop_inv_screen_open", 2),
       (assign, "$g_coop_inv_snap_ready", 0),
+      (call_script, "script_coop_char_send_if_closed"),
       (call_script, "script_coop_inv_client_diff_and_send"),
     (try_end),
    ]),

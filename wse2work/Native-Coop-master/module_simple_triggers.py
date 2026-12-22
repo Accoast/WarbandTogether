@@ -4775,18 +4775,8 @@ simple_triggers = [
           (call_script, "script_coop_trade_client_diff_and_send"),
       (try_end),
 
-      # --- Inventory screen close ---
-      # Simple triggers only run on the campaign map, not while native
-      # windows are open. So open==1 here means inventory just closed.
-      # snap_ready gate: if the server's baseline push hasn't landed yet,
-      # wait until it does before running the diff (char-screen pattern).
-      (try_begin),
-          (eq, "$g_coop_inv_screen_open", 1),
-          (eq, "$g_coop_inv_snap_ready", 1),
-          (assign, "$g_coop_inv_screen_open", 2),
-          (assign, "$g_coop_inv_snap_ready", 0),
-          (call_script, "script_coop_inv_client_diff_and_send"),
-      (try_end),
+      # The inventory-screen close runs every frame, in the last trigger of
+      # this file.
 
       # --- Client outbox drain ---
       # Intents captured inside a local visit replay once per connection
@@ -4863,6 +4853,21 @@ simple_triggers = [
       (eq, "$g_coop_camera_landed", 1),
       (party_is_active, "$g_coop_captor_party"),
       (call_script, "script_coop_captivity_client_follow_captor"),
+    (try_end),
+
+    # Inventory screen close. Every frame, not in the 0.5 poller: that
+    # interval is campaign hours (~2 s), a visible lag on the map icon.
+    # Simple triggers pause during native windows, so open==1 here means
+    # the inventory just closed. snap_ready gate: cleared at window open, set
+    # once the server's baseline push has landed. A trade close is left to
+    # the poller, whose trade diff suppresses this one.
+    (try_begin),
+      (eq, "$g_coop_inv_screen_open", 1),
+      (eq, "$g_coop_inv_snap_ready", 1),
+      (neq, "$g_coop_trade_screen_open", 1),
+      (assign, "$g_coop_inv_screen_open", 2),
+      (assign, "$g_coop_inv_snap_ready", 0),
+      (call_script, "script_coop_inv_client_diff_and_send"),
     (try_end),
    ]),
 

@@ -54,7 +54,7 @@ sequenceDiagram
     note over C: Native inventory opens (wse_window_opened)
     C->>CS: ch49 13 request_inv_sync
     CS->>C: full push (ev 15/25/66/26) — recv arms mirror the<br/>baseline into snap slots, ev 26 sets $g_coop_inv_snap_ready
-    note over C: player edits, window closes,<br/>0.5s poller resumes on campaign map (snap_ready-gated)
+    note over C: player edits, window closes,<br/>per-frame trigger resumes on campaign map (snap_ready-gated)
     C->>CS: ch49 14 inv_change per changed slot (slot,item,imod)
     C->>CS: ch49 15 inv_sync_back_done
     CS->>CS: count-validate batch vs pre-edit dict (INV GUARD),<br/>commit or revert, re-derive amounts from the dict,<br/>save on commit, full re-push either way
@@ -74,7 +74,7 @@ sequenceDiagram
 | 5 | Client bag/amount recv + sync-ready flag | `module_coop_scripts.py` | 7416–7482 | `coop_client_recv_inventory` (bag arm — clear signal wipes only slots `coop_inv_recv_mirror_ok` passes; done arm; ev 66 arm 7462–7482 sets the amount only while the live slot holds the snapshot item; the script continues with the trade arms) — `$g_coop_inv_sync_ready`, `$g_coop_inv_snap_ready` set 7459–7461 |
 | 6 | Inventory-open re-sync request | `module_scripts.py` | 51336–51436 | `wse_window_opened` (window_inventory arms 51347–51382: visit-scene arm 51347–51360 promotes an armed trade only, map arm 51361–51382 flushes a still-open session 51363–51372 then sends ev 13) |
 | 7 | Presentation-side baseline (coop item select) | `module_presentations.py` | 13643–13685 | on `$g_coop_inv_sync_ready` |
-| 8 | Close-diff gate + send (equip then bag) | `module_simple_triggers.py` / `module_coop_scripts.py` | 4775–4781 / 10582–10605 | 0.5s poller gate calls `coop_inv_client_diff_and_send`, ev 14 per changed slot, ev 15 done; bag bound from `coop_inv_bag_cap` (10566–10576) |
+| 8 | Close-diff gate + send (equip then bag) | `module_simple_triggers.py` / `module_coop_scripts.py` | last trigger / 10582–10605 | per-frame gate (left to the trade-close poller while a trade is open) calls `coop_inv_client_diff_and_send`, ev 14 per changed slot, ev 15 done; bag bound from `coop_inv_bag_cap` (10566–10576) |
 | 9 | Server apply (validated) + save | `module_coop_scripts.py` | 16216–16220, 16233–16248 / 17931–18033, 18043–18132 | dispatcher arms (ev 13 / ev 14 with slot + item-id validation / ev 15) / `coop_inv_sync_back_validate_and_save`, `coop_inv_restore_amounts` |
 | 10 | Char dict save/load carries imod + consumable amount | `module_coop_scripts.py` | 8111–8148 (save), 8535–8587 (load) | in `coop_save_character` (def 7956) / `coop_load_character` (def 8402); amount keys `@char_itm_amt_{N}` / `@char_bag_amt_{N}` |
 | 11 | Battle server: pre-spawn inventory access | `module_coop_scripts.py` | 3074–3097 | `coop_player_access_inventory` |
@@ -110,7 +110,7 @@ sequenceDiagram
   rejected batch is reverted from the baseline dict and re-pushed (`:17984–18030`:
   save `:17987`, revert + re-push `:17989–18029`); both re-derive amounts first.
 - Simple triggers pause during native windows, so `open==1` observed by the
-  poller means "the screen just closed" (`module_simple_triggers.py:4775–4781`).
+  per-frame trigger means "the screen just closed" (last trigger in `module_simple_triggers.py`).
 - Item modifiers travel with every hop: ev 14/15/25 payloads and the char
   dict all carry imod. Amounts ride ev 66 and the dict, never ev 14.
 - **Join push order: char sync before inventory.** The engine bounds

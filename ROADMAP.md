@@ -4,7 +4,7 @@ How far coop is from Warband's single-player campaign, feature by feature, follo
 
 | Milestone | Done |
 |---|---|
-| Adventurer | 35 / 124 |
+| Adventurer | 37 / 124 |
 | Mercenary & vassal | 1 / 18 |
 | Lord | 0 / 8 |
 | Sovereign | 0 / 2 |
@@ -16,7 +16,7 @@ Travel, fight bandits, loot, trade, recruit, pay wages, be captured and escape, 
 
 | Feature | Area | Status | Note |
 |---|---|---|---|
-| Character creation | Character & party | Partly works | Character creation applies your background's stats and gold, but not its renown or honor, and you cannot pick a starting town yet. |
+| Character creation | Character & party | Works | Character creation applies your background's stats, gold and renown, and you pick a starting town. The honor a noble's son starts with will come with honor itself. |
 | Starting gold, troops and gear | Character & party | Works |  |
 | Levels, attributes and skills | Character & party | Works |  |
 | Companion equipment and skill points | Character & party | Known issue | Items you hand to a companion can be lost; don't give companions equipment yet. |
@@ -115,7 +115,7 @@ Travel, fight bandits, loot, trade, recruit, pay wages, be captured and escape, 
 | Several battles at once | Coop features | In testing |  |
 | Returning to the campaign after a battle | Coop features | In testing |  |
 | Joining and rejoining the campaign | Coop features | In testing |  |
-| Choosing where to start on the map | Coop features | Planned | New characters cannot choose where they start on the map. |
+| Choosing where to start on the map | Coop features | Works | New characters pick one of native's six starting towns. |
 | A Steam player's character forked under the username | Coop features | Known issue | Rarely, a Steam player can join with a fresh character instead of their own when Steam is slow to report in. |
 | Checking a player's Steam identity | Coop features | Not in coop | Steam ids are not verified by the host; protect your server with a password. |
 | Direct connect | Coop features | Works |  |

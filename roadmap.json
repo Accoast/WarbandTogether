@@ -277,8 +277,8 @@
       "id": "character_creation",
       "milestone": "adventurer",
       "name": "Character creation",
-      "note": "Character creation applies your background's stats and gold, but not its renown or honor, and you cannot pick a starting town yet.",
-      "status": "Partly works"
+      "note": "Character creation applies your background's stats, gold and renown, and you pick a starting town. The honor a noble's son starts with will come with honor itself.",
+      "status": "Works"
     },
     {
       "group": "Meta",
@@ -725,8 +725,8 @@
       "id": "map_spawn_picker",
       "milestone": "adventurer",
       "name": "Choosing where to start on the map",
-      "note": "New characters cannot choose where they start on the map.",
-      "status": "Planned"
+      "note": "New characters pick one of native's six starting towns.",
+      "status": "Works"
     },
     {
       "group": "Reports & screens",
@@ -1459,7 +1459,7 @@
   ],
   "milestones": [
     {
-      "done": 35,
+      "done": 37,
       "id": "adventurer",
       "name": "Adventurer",
       "summary": "Travel, fight bandits, loot, trade, recruit, pay wages, be captured and escape, use taverns, the arena and tournaments, hire companions, do village work and early quests.",

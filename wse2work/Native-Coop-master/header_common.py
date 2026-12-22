@@ -276,6 +276,9 @@ multiplayer_event_multiplayer_campaign_server_event_inv_slot_amount = 66
 # Gender of a player's character (coop_sync_player_gender): int1 = player,
 # int2 = troop type (0 male, 1 female). The engine does not replicate it.
 multiplayer_event_multiplayer_campaign_server_event_player_gender = 67
+# Battle loot (coop_loot_deliver): int1 = item, int2 = 0 for each item taken;
+# int1 = -1, int2 = count for the items left behind.
+multiplayer_event_multiplayer_campaign_server_event_loot_report = 68
 
 #multiplayer campaign client events
 multiplayer_event_multiplayer_campaign_leave_encounter = 0

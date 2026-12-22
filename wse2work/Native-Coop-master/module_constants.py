@@ -2150,6 +2150,8 @@ coop_tavern_role_companion  = 8
 # the player's party onto the center it just left. Anything further away
 # than this is not a player who walked out of that tavern.
 coop_tavern_transaction_range = 3
+# Most items one battle puts in a player's bag (coop_loot_deliver).
+coop_loot_max_items = 12
 
 # ch125 ev 28 center_locked: second int is the access bitfield; 0 = another
 # player holds the center. Later bits belong to castle_visits, sneaking and

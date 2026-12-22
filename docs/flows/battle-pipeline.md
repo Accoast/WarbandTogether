@@ -146,7 +146,8 @@ Line numbers verified 2026-11-18 against `f2a639e` (every row; the `src/` rows 1
   instances are up). Client: `$g_coop_battle_available` (any chooser row),
   `$g_coop_battle_requested`/`$g_coop_battle_connect_pending` (initiator
   auto-connect), chooser table `$coop_avail_*`, `s58`/`s59`;
-  `$g_coop_return_to_campaign` (set by the ch127 ev 55 arm, read by the
+  `$g_coop_return_to_campaign` (set by the ch127 ev 55 arm and the local
+  debrief's Continue, read by the
   ASI's modglobals thread to arm the return hop — survives until the
   reconnect it causes wipes it). Battle server:
   `$coop_battle_slot` (raw-written from `COOP_BATTLE_SLOT` env each poll),

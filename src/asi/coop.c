@@ -529,8 +529,8 @@ static void __cdecl mission_end_restore_gametype(void) {
     /* The teardown epilogue this hook sits in drops the campaign connection
        for any mission ended at gameType 4, so the client lands in the
        server browser. A visit has no debrief to show; rejoin straight
-       away. A local battle keeps its debrief menu and the manual rejoin
-       (its result travels by file on the next browser visit). */
+       away. A local battle keeps its debrief menu, whose Continue sets
+       $g_coop_return_to_campaign (its result travels by file). */
     if (local_mission_end(&g_in_coop_local_mission, &g_local_mission_kind,
                           (int *)ADDR_MAP_INTERACTION_MODE))
         arm_campaign_return("visit over");

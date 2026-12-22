@@ -15481,13 +15481,13 @@ game_menus = [
         (assign, reg10, ":total_casualties"),
         (try_begin),
             (eq, ":win_loss", 1),
-            (str_store_string, s11, "@Victory!^^Your casualties: {reg10}{s8}^^XP earned: {reg5}^^Results saved. Rejoin campaign to apply."),
+            (str_store_string, s11, "@Victory!^^Your casualties: {reg10}{s8}^^XP earned: {reg5}^^Results saved. Continue to return to the campaign."),
             (set_background_mesh, "mesh_pic_victory"),
         (else_try),
             (eq, ":win_loss", -1),
-            (str_store_string, s11, "@Defeat...^^Your casualties: {reg10}{s8}^^Results saved. Rejoin campaign to apply."),
+            (str_store_string, s11, "@Defeat...^^Your casualties: {reg10}{s8}^^Results saved. Continue to return to the campaign."),
         (else_try),
-            (str_store_string, s11, "@Battle ended.^^Your casualties: {reg10}{s8}^^Results saved. Rejoin campaign to apply."),
+            (str_store_string, s11, "@Battle ended.^^Your casualties: {reg10}{s8}^^Results saved. Continue to return to the campaign."),
         (try_end),
 
         # Signal ASI -- must be LAST (ASI polls this from background thread)
@@ -15498,6 +15498,7 @@ game_menus = [
       [],
       "Continue.",
       [
+          (call_script, "script_coop_client_return_to_campaign"),
           (change_screen_quit),
       ]),
     ]

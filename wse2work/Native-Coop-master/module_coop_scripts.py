@@ -18572,4 +18572,14 @@ coop_scripts = [
        (display_message, "@[DEBUG] {s0}: {s1} declares war on the players"),
      (try_end),
    ]),
+
+  # Client: the local debrief's Continue. Same return hop as a finished
+  # dedicated battle (ch127 ev 55): the ASI's 500 ms thread reads the global
+  # and joins the campaign server; it writes the result file first in the
+  # same pass, so none is lost. A script, not an assign in the menu: naming
+  # the global there would renumber the globals that follow it.
+  ("coop_client_return_to_campaign",
+   [
+     (assign, "$g_coop_return_to_campaign", 1),
+   ]),
 ]

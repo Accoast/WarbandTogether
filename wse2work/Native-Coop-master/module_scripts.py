@@ -51379,13 +51379,16 @@ scripts = [
             (try_end),
             (try_begin),
                 (eq, "$g_coop_party_screen_open", 0),
+                # Right after joining there is no own party yet: no session,
+                # so the close has nothing to compare either.
+                (multiplayer_get_my_player, ":my_player"),
+                (player_get_party_id, ":my_party", ":my_player"),
+                (gt, ":my_party", 0),
                 (assign, "$g_coop_party_screen_open", 1),
                 # Request server to push party stack XP (for upgrade buttons)
                 (multiplayer_send_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
                     multiplayer_event_multiplayer_campaign_request_char_sync),
                 # Snapshot party stacks before native screen opens
-                (multiplayer_get_my_player, ":my_player"),
-                (player_get_party_id, ":my_party", ":my_player"),
                 (party_get_num_companion_stacks, ":num_stacks", ":my_party"),
                 (val_min, ":num_stacks", 20),
                 (troop_set_slot, "trp_temp_troop", slot_coop_party_snap_count, ":num_stacks"),

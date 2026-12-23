@@ -213,7 +213,8 @@ multiplayer_event_multiplayer_campaign_server_event_start_siege_local  = 42
 # Companion hero XP push: (hero_troop_id, xp) -- client applies signed delta (43)
 multiplayer_event_multiplayer_campaign_server_event_hero_sync_xp       = 43
 # Battle request outcome: param 0 = rejected (no free battle server slot),
-# param 1 = aborted (battle server lost mid-battle) (44)
+# param 1 = aborted (battle server lost mid-battle), param 2 = the center is
+# already under siege by another player (44)
 multiplayer_event_multiplayer_campaign_server_event_battle_rejected    = 44
 # Battle slot freed (result applied or aborted) -- clears the client's
 # battle-chooser entry for that slot so a finished battle stops being listed (45)

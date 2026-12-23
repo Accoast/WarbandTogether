@@ -2297,6 +2297,12 @@ coop_event_battle_retreat                         = 52
 coop_event_return_is_initiator                    = 53
 coop_event_identify                               = 54
 coop_event_return_to_campaign                     = 55  # ch127 server->client: battle over, auto-reconnect to the campaign server (ASI reads $g_coop_return_to_campaign)
+coop_event_battle_kill                            = 56  # ch127 server->client: dead agent, killer agent (-1 none), 1 = knocked unconscious
+coop_event_battle_damage                          = 57  # ch127 server->client: coop_battle_damage_* kind, damage
+coop_battle_damage_dealt          = 0
+coop_battle_damage_taken          = 1
+coop_battle_damage_horse_charged  = 2
+coop_battle_damage_horse_taken    = 3
 
 # Coop player slot -- which troop the player has selected for the battle
 # Slots 40-48 are used by invasion mode (ccoop); 49 is free

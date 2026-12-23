@@ -16639,6 +16639,9 @@ coop_scripts = [
             (store_script_param, ":faction", 3),
             (call_script, "script_coop_ev_cli_debug_declare_war", ":player_no", ":faction"),
         (else_try),
+            (eq, ":event_type", multiplayer_event_multiplayer_campaign_debug_add_troops),  # 44
+            (call_script, "script_coop_ev_cli_debug_add_troops", ":player_no"),
+        (else_try),
             (eq, ":event_type", multiplayer_event_multiplayer_campaign_quest_claim),  # 30
             (store_script_param, ":quest_no", 3),
             (store_script_param, ":choice", 4),
@@ -18704,6 +18707,26 @@ coop_scripts = [
        (else_try),
          (display_message, "@[DEBUG] {s0}: teleport to {reg40},{reg41} REJECTED (not on the open map)"),
        (try_end),
+     (try_end),
+   ]),
+
+  # ch49 ev 44, debug launcher only: 20 test troops for the player's party.
+  # Rhodok and Swadian, so a siege of either kingdom has same-type troops.
+  ("coop_ev_cli_debug_add_troops",
+   [
+     (store_script_param, ":player_no", 1),
+     (try_begin),
+       (eq, "$g_coop_debug_reveal", 1),
+       (player_slot_eq, ":player_no", slot_player_coop_char_state, coop_char_state_ready),
+       (player_slot_eq, ":player_no", slot_player_coop_in_local_encounter, 0),
+       (player_get_party_id, ":party_no", ":player_no"),
+       (gt, ":party_no", 0),
+       (party_is_active, ":party_no"),
+       (party_add_members, ":party_no", "trp_swadian_footman", 10),
+       (party_add_members, ":party_no", "trp_rhodok_spearman", 10),
+       (call_script, "script_coop_save_character", ":player_no"),
+       (str_store_player_username, s0, ":player_no"),
+       (display_message, "@[DEBUG] {s0}: 20 test troops added"),
      (try_end),
    ]),
 

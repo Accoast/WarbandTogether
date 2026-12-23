@@ -217,6 +217,18 @@ simple_triggers = [
         multiplayer_event_multiplayer_campaign_debug_declare_war, "fac_kingdom_2"),
    ]),
 
+  # Debug launcher: Ctrl + T on the map adds test troops to the own party
+  # (ch49 ev 44; the server decides whether debug is on).
+  (0,
+   [
+    (game_in_multiplayer_mode),
+    (neg|multiplayer_is_server),
+    (key_is_down, key_left_control),
+    (key_clicked, key_t),
+    (multiplayer_send_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
+        multiplayer_event_multiplayer_campaign_debug_add_troops),
+   ]),
+
   # Payday budget report (native pay day, :700): ch125 ev 63 flags the
   # payday, the report opens from the game loop. Display only -- the
   # campaign server already paid, so the report must not apply it again.

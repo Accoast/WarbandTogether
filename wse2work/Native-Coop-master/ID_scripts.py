@@ -914,11 +914,12 @@ script_coop_drop_item = 912
 script_coop_apply_server_cfg = 913
 script_coop_debug_list_infested = 914
 script_coop_ev_cli_debug_teleport = 915
-script_coop_ev_cli_debug_declare_war = 916
-script_coop_client_return_to_campaign = 917
-script_coop_update_party_icon = 918
-script_coop_trade_send_from_menu = 919
-script_coop_sync_player_gender = 920
-script_coop_char_send_if_closed = 921
+script_coop_ev_cli_debug_add_troops = 916
+script_coop_ev_cli_debug_declare_war = 917
+script_coop_client_return_to_campaign = 918
+script_coop_update_party_icon = 919
+script_coop_trade_send_from_menu = 920
+script_coop_sync_player_gender = 921
+script_coop_char_send_if_closed = 922
 
 

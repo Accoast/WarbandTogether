@@ -370,6 +370,10 @@ multiplayer_event_multiplayer_campaign_debug_declare_war = 40
 # Castle captivity: the player's answer to a ransom offer (a = 1 pay, 0 refuse).
 multiplayer_event_multiplayer_campaign_captivity_ransom_answer = 41
 
+# Debug launcher only: Ctrl + T on the map adds test troops to the player's
+# party. The server ignores it unless $g_coop_debug_reveal is set.
+multiplayer_event_multiplayer_campaign_debug_add_troops = 44
+
 #multiplayer message types
 multiplayer_message_type_auto_team_balance_done      = 2
 multiplayer_message_type_auto_team_balance_next      = 3

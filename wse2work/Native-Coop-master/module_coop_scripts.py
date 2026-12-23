@@ -10362,7 +10362,11 @@ coop_scripts = [
 		# start (event 16) still has its roster persisted. coop_save_character
 		# skips the troop-stack save for inactive parties, and disable_party
 		# only hides the party -- the roster still lives in the party struct.
-		(enable_party, ":party_no"),
+		# A connection that ends before the join finished has no party.
+		(try_begin),
+			(gt, ":party_no", 0),
+			(enable_party, ":party_no"),
+		(try_end),
 		(call_script, "script_coop_save_character", ":player_no"),
 		(call_script, "script_coop_center_lock_release", ":player_no"),
 		(call_script, "script_coop_quest_unstamp_player", ":player_no"),

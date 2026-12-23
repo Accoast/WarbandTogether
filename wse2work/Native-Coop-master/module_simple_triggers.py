@@ -4647,33 +4647,41 @@ simple_triggers = [
 		(call_script, "script_coop_world_save"),
 	]),
 
-  # Client identify: every frame, not in the 0.5 poller below. Its interval
-  # is campaign hours (2 s), and the character only loads once this arrives.
+  # Client identify: every frame, not only in the 0.5 poller below. Its
+  # interval is campaign hours (2 s), and the character only loads once this
+  # arrives. An own party id means the server's join handler has run; before
+  # that it could not load the character.
   (0,
    [
       (eq, "$g_coop_identify_sent", 0),
       (neg|multiplayer_is_server),
       (multiplayer_is_campaign),
       (gt, "$g_coop_my_steam_acctid", 0),
+      (multiplayer_get_my_player, ":my_player"),
+      (ge, ":my_player", 0),
+      (player_get_party_id, ":my_party", ":my_player"),
+      (gt, ":my_party", 0),
       (call_script, "script_coop_identify_send", "$g_coop_my_steam_acctid"),
    ]),
 
   # Screen close poller: party + character snapshot-diff
   (0.5,
    [
-      # --- Client identify without a Steam account id ---
-      # A known id goes out from the per-frame trigger above. Username keying
-      # (0) is not rushed, a late Steam would fork the character: it waits for
-      # a pass here that sees the ASI's -1 (Steam not running), or without the
-      # ASI for 10 passes (20 s, a campaign hour is 4 s).
+      # --- Client identify, not yet sent by the per-frame trigger above ---
+      # Username keying (0) is not rushed, a late Steam would fork the
+      # character: it waits for a pass here that sees the ASI's -1 (Steam not
+      # running), or without the ASI for 10 passes (20 s, a campaign hour is
+      # 4 s).
       (try_begin),
           (neg|multiplayer_is_server),
           (multiplayer_is_campaign),
           (eq, "$g_coop_identify_sent", 0),
           (val_add, "$g_coop_identify_ticks", 1),
-          (this_or_next|lt, "$g_coop_my_steam_acctid", 0),
+          (this_or_next|neq, "$g_coop_my_steam_acctid", 0),
           (ge, "$g_coop_identify_ticks", 10),
-          (call_script, "script_coop_identify_send", 0),
+          (assign, ":acct", "$g_coop_my_steam_acctid"),
+          (val_max, ":acct", 0),
+          (call_script, "script_coop_identify_send", ":acct"),
       (try_end),
 
       # --- Client upgradeable-counts pull (once per connection) ---

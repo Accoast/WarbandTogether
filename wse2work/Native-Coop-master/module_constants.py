@@ -2056,6 +2056,12 @@ slot_player_coop_captor        = 70
 slot_player_coop_captive_kind  = 71
 slot_player_coop_captive_until = 72
 slot_player_coop_captive_ransom = 73
+# Join report, debug launcher only (coop_join_report): the server's
+# application time (ms) when the player joined.
+slot_player_coop_join_ms = 74
+coop_join_step_added     = 0
+coop_join_step_identify  = 1
+coop_join_step_sent      = 2
 # slot_player_coop_in_local_encounter value while captive (debug teleport gate).
 coop_busy_captive = 3
 coop_captive_kind_wilderness = 1

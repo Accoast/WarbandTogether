@@ -277,6 +277,9 @@ multiplayer_event_multiplayer_campaign_server_event_inv_slot_amount = 66
 # Gender of a player's character (coop_sync_player_gender): int1 = player,
 # int2 = troop type (0 male, 1 female). The engine does not replicate it.
 multiplayer_event_multiplayer_campaign_server_event_player_gender = 67
+# Debug launcher only (coop_join_report): int1 = coop_join_step_*, int2 = ms
+# since the server added the player. 68 and 69 are used on other branches.
+multiplayer_event_multiplayer_campaign_server_event_join_step = 70
 
 #multiplayer campaign client events
 multiplayer_event_multiplayer_campaign_leave_encounter = 0

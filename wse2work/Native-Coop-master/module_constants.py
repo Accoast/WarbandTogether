@@ -2162,6 +2162,15 @@ coop_center_access_forbidden = 1
 # each companion's previous town -- and the replay accepts either.
 slot_center_coop_merc_prev_troop  = 603   # party slots are one namespace; 602 = slot_party_coop_quest_owner
 slot_center_coop_merc_prev_amount = 604
+# One siege of a center at a time. A local siege has no connection to the
+# server, so the center remembers it: seq numbers its sieges (the besieger
+# keeps his number in the char dict), until is the campaign hour the claim
+# lapses if he never comes back. A siege on a battle server is already
+# marked by slot_party_coop_battle_slot.
+slot_center_coop_siege_seq   = 606   # 605 = slot_center_coop_night_bandit_hold
+slot_center_coop_siege_until = 607
+coop_siege_claim_hours  = 600   # 40 minutes: a campaign hour is 4 seconds
+coop_siege_return_hours = 15    # back on the server: a minute to report
 slot_troop_coop_prev_center       = 162
 
 # visit_npc int1: which scene the entry belongs to

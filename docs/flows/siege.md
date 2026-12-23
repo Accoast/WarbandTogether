@@ -125,6 +125,12 @@ sequenceDiagram
   player 3/party 6 at assault became player 5/party 8 at result). A field
   local fight (ev 16) clears any stale stash so an abandoned siege can't
   be misread as a capture.
+- One siege per center: both launch arms ask `coop_siege_is_running`. A
+  battle-server siege is marked by `slot_party_coop_battle_slot`; a local one
+  has no connection, so the center holds its number and the hour the claim
+  lapses (`slot_center_coop_siege_seq` / `_until`), the besieger keeps the
+  number in the char dict, and a win from a siege that was superseded after
+  its claim lapsed captures nothing.
 - The wall scene must be sent from the server (`:14565–14588`) — center
   party slots are not synced to clients.
 - Dedicated siege is single-round by design gate (`:5280–5284`); multi-round

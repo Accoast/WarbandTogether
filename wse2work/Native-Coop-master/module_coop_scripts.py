@@ -8368,6 +8368,11 @@ coop_scripts = [
            (dict_set_int, "$coop_char_dict", "@char_spoil_hours", ":pv"),
        (try_end),
        (try_begin),
+           (dict_has_key, "$coop_char_preserve_dict", "@char_siege_seq"),
+           (dict_get_int, ":pv", "$coop_char_preserve_dict", "@char_siege_seq"),
+           (dict_set_int, "$coop_char_dict", "@char_siege_seq", ":pv"),
+       (try_end),
+       (try_begin),
            (dict_has_key, "$coop_char_preserve_dict", "@char_captor"),
            (dict_get_int, ":pv", "$coop_char_preserve_dict", "@char_captor"),
            (dict_set_int, "$coop_char_dict", "@char_captor", ":pv"),
@@ -8811,6 +8816,91 @@ coop_scripts = [
        (try_end),
        (dict_free, "$coop_char_siege_dict"),
        (assign, reg0, ":center_no"),
+   ]),
+
+   # script_coop_siege_is_running
+   # Input: center party id. Output: reg0 = 1 while a player besieges it, on
+   # a battle server or locally.
+   ("coop_siege_is_running",
+   [
+       (store_script_param, ":center_no", 1),
+       (assign, ":running", 0),
+       (try_begin),
+           (is_between, ":center_no", centers_begin, centers_end),
+           (try_begin),
+               (party_slot_ge, ":center_no", slot_party_coop_battle_slot, 1),
+               (assign, ":running", 1),
+           (else_try),
+               (party_get_slot, ":until", ":center_no", slot_center_coop_siege_until),
+               (store_current_hours, ":now"),
+               (gt, ":until", ":now"),
+               (assign, ":running", 1),
+           (try_end),
+       (try_end),
+       (assign, reg0, ":running"),
+   ]),
+
+   # script_coop_siege_claim_local
+   # A local siege starts: number it, hold the center, stash both with the
+   # character. Input: player_no, center party id.
+   ("coop_siege_claim_local",
+   [
+       (store_script_param, ":player_no", 1),
+       (store_script_param, ":center_no", 2),
+       (party_get_slot, ":seq", ":center_no", slot_center_coop_siege_seq),
+       (val_add, ":seq", 1),
+       (party_set_slot, ":center_no", slot_center_coop_siege_seq, ":seq"),
+       (store_current_hours, ":until"),
+       (val_add, ":until", coop_siege_claim_hours),
+       (party_set_slot, ":center_no", slot_center_coop_siege_until, ":until"),
+       (call_script, "script_coop_char_siege_center_set", ":player_no", ":center_no"),
+       (call_script, "script_coop_quest_dict_load", ":player_no"),
+       (try_begin),
+           (eq, reg0, 1),
+           (dict_set_int, "$coop_quest_dict", "@char_siege_seq", ":seq"),
+           (call_script, "script_coop_quest_dict_save", ":player_no"),
+       (try_end),
+   ]),
+
+   # script_coop_siege_is_mine
+   # Input: player_no, center party id. Output: reg0 = 1 while no later siege
+   # of the center has started since this player's own.
+   ("coop_siege_is_mine",
+   [
+       (store_script_param, ":player_no", 1),
+       (store_script_param, ":center_no", 2),
+       (party_get_slot, ":seq", ":center_no", slot_center_coop_siege_seq),
+       (assign, ":mine", 0),
+       (call_script, "script_coop_quest_dict_load", ":player_no"),
+       (try_begin),
+           (eq, reg0, 1),
+           (dict_get_int, ":my_seq", "$coop_quest_dict", "@char_siege_seq", 0),
+           (dict_free, "$coop_quest_dict"),
+           (eq, ":my_seq", ":seq"),
+           (assign, ":mine", 1),
+       (try_end),
+       (assign, reg0, ":mine"),
+   ]),
+
+   # script_coop_siege_besieger_back
+   # The besieger is on the server again: his result follows at once. If it
+   # does not (crash, quit mid-siege), the claim lapses soon instead of
+   # after the full time. Input: player_no.
+   ("coop_siege_besieger_back",
+   [
+       (store_script_param, ":player_no", 1),
+       (call_script, "script_coop_char_siege_center_get", ":player_no"),
+       (assign, ":center_no", reg0),
+       (try_begin),
+           (is_between, ":center_no", centers_begin, centers_end),
+           (call_script, "script_coop_siege_is_mine", ":player_no", ":center_no"),
+           (eq, reg0, 1),
+           (store_current_hours, ":soon"),
+           (val_add, ":soon", coop_siege_return_hours),
+           (party_get_slot, ":until", ":center_no", slot_center_coop_siege_until),
+           (gt, ":until", ":soon"),
+           (party_set_slot, ":center_no", slot_center_coop_siege_until, ":soon"),
+       (try_end),
    ]),
 
    # script_coop_char_local_enemy_set
@@ -9795,6 +9885,7 @@ coop_scripts = [
        (try_begin),
            (eq, ":char_loaded", 1),
            (call_script, "script_coop_captivity_hydrate", ":player_no"),
+           (call_script, "script_coop_siege_besieger_back", ":player_no"),
        (try_end),
 
        # Apply results for every slot with a pending or ended battle --
@@ -10079,6 +10170,7 @@ coop_scripts = [
 
 		(try_for_range, ":center", centers_begin, centers_end),
 			(party_set_slot, ":center", slot_center_coop_lock_player, -1),
+			(party_set_slot, ":center", slot_center_coop_siege_until, 0),
 		(try_end),
 
 		# Every player party whose owner is not connected is treated as left:
@@ -14631,6 +14723,11 @@ coop_scripts = [
 		(str_store_player_username, s0, ":player_no"),
 		(player_get_party_id, ":player_party", ":player_no"),
 		(try_begin),
+			(call_script, "script_coop_siege_is_running", ":center_party"),
+			(eq, reg0, 1),
+			(multiplayer_send_2_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_battle_rejected, 2),
+			(display_message, "@{s0}: siege rejected -- the center is already under siege."),
+		(else_try),
 			(gt, ":center_party", 0),
 			(party_is_active, ":center_party"),
 			(gt, ":player_party", 0),
@@ -14638,6 +14735,13 @@ coop_scripts = [
 			(store_distance_to_party_from_party, ":dist", ":player_party", ":center_party"),
 			(lt, ":dist", coop_tavern_transaction_range),
 			(call_script, "script_coop_battle_launch_on_free_slot", ":player_no", ":player_party", ":center_party", coop_battle_type_siege_player_attack),
+			# Launched: a local siege whose claim lapsed no longer counts.
+			(try_begin),
+				(party_slot_ge, ":center_party", slot_party_coop_battle_slot, 1),
+				(party_get_slot, ":seq", ":center_party", slot_center_coop_siege_seq),
+				(val_add, ":seq", 1),
+				(party_set_slot, ":center_party", slot_center_coop_siege_seq, ":seq"),
+			(try_end),
 		(else_try),
 			(multiplayer_send_2_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_battle_rejected, 0),
 			(display_message, "@{s0}: Siege target invalid or out of reach."),
@@ -14669,6 +14773,11 @@ coop_scripts = [
             # from here -- center party slots are not synced to clients.
             (str_store_player_username, s0, ":player_no"),
             (try_begin),
+                (call_script, "script_coop_siege_is_running", ":center_party"),
+                (eq, reg0, 1),
+                (multiplayer_send_2_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_battle_rejected, 2),
+                (display_message, "@{s0}: local siege rejected -- the center is already under siege."),
+            (else_try),
                 (gt, ":center_party", 0),
                 (party_is_active, ":center_party"),
                 (player_get_party_id, ":requester_party", ":player_no"),
@@ -14689,7 +14798,7 @@ coop_scripts = [
                 (display_message, "@{s0}: Entering local siege assault."),
                 (player_set_slot, ":player_no", slot_player_coop_in_local_encounter, 1),
                 (call_script, "script_coop_save_character", ":player_no"),
-                (call_script, "script_coop_char_siege_center_set", ":player_no", ":center_party"),
+                (call_script, "script_coop_siege_claim_local", ":player_no", ":center_party"),
                 (player_get_party_id, ":ls_party", ":player_no"),
                 (try_begin),
                     (party_is_active, ":ls_party"),
@@ -15861,8 +15970,19 @@ coop_scripts = [
                     (assign, reg4, ":siege_center"),
                     (assign, reg5, ":win_loss"),
                     (display_message, "@[LOCAL SIEGE] center={reg4} win={reg5}"),
+                    # Free the center. If the claim had lapsed and somebody
+                    # else besieged it since, it is no longer his to take.
+                    (call_script, "script_coop_siege_is_mine", ":player_no", ":siege_center"),
+                    (assign, ":siege_mine", reg0),
+                    (try_begin),
+                        (eq, ":siege_mine", 1),
+                        (party_set_slot, ":siege_center", slot_center_coop_siege_until, 0),
+                    (else_try),
+                        (display_message, "@[LOCAL SIEGE] another siege started since, no capture"),
+                    (try_end),
                     (try_begin),
                         (eq, ":win_loss", 1),
+                        (eq, ":siege_mine", 1),
                         # A8: full native-parity consequences. The A7
                         # applier reads live garrison stacks and the
                         # center's pre-transfer faction, so it runs
@@ -16043,6 +16163,9 @@ coop_scripts = [
             (try_begin),
                 (eq, ":reject_reason", 1),
                 (display_message, "@Battle server lost -- battle aborted.", 0xFFFF4444),
+            (else_try),
+                (eq, ":reject_reason", 2),
+                (display_message, "@Another player is already besieging this place.", 0xFFFF4444),
             (else_try),
                 (display_message, "@All battle servers are busy -- try again shortly.", 0xFFFF4444),
             (try_end),

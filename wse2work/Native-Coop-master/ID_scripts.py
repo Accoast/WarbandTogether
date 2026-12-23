@@ -922,8 +922,9 @@ script_coop_ev_cli_debug_teleport = 920
 script_coop_ev_cli_debug_declare_war = 921
 script_coop_client_return_to_campaign = 922
 script_coop_update_party_icon = 923
-script_coop_trade_send_from_menu = 924
-script_coop_sync_player_gender = 925
-script_coop_char_send_if_closed = 926
+script_coop_identify_send = 924
+script_coop_trade_send_from_menu = 925
+script_coop_sync_player_gender = 926
+script_coop_char_send_if_closed = 927
 
 

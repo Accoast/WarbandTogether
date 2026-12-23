@@ -18922,6 +18922,20 @@ coop_scripts = [
      (try_end),
    ]),
 
+  # Client: tell the server which character to load (ch49 ev 8). One send per
+  # connection: client globals are wiped on every connect. Never at a battle
+  # server. Input: Steam account id, 0 = username keying.
+  ("coop_identify_send",
+   [
+     (store_script_param, ":acct_lo", 1),
+     (assign, ":acct_hi", ":acct_lo"),
+     (val_mod, ":acct_lo", 0x10000),
+     (val_div, ":acct_hi", 0x10000),
+     (multiplayer_send_3_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
+         multiplayer_event_multiplayer_campaign_identify, ":acct_lo", ":acct_hi"),
+     (assign, "$g_coop_identify_sent", 1),
+   ]),
+
   # Client: send a marketplace trade as soon as a center menu is back.
   # Simple triggers do not run while a menu is open, so the close poller only
   # sees the trade after leaving the center: quitting first lost it, and a

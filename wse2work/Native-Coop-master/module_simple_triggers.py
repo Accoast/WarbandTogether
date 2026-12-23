@@ -4647,47 +4647,33 @@ simple_triggers = [
 		(call_script, "script_coop_world_save"),
 	]),
 
+  # Client identify: every frame, not in the 0.5 poller below. Its interval
+  # is campaign hours (2 s), and the character only loads once this arrives.
+  (0,
+   [
+      (eq, "$g_coop_identify_sent", 0),
+      (neg|multiplayer_is_server),
+      (multiplayer_is_campaign),
+      (gt, "$g_coop_my_steam_acctid", 0),
+      (call_script, "script_coop_identify_send", "$g_coop_my_steam_acctid"),
+   ]),
+
   # Screen close poller: party + character snapshot-diff
   (0.5,
    [
-      # --- Client identify (retry until acctid or tick budget) ---
-      # Self-report Steam account id so the server can key char persistence
-      # by acctid instead of username. One send per connection (client
-      # globals are wiped on every connect), but NOT a blind first-tick
-      # send: the ASI republishes $g_coop_my_steam_acctid every 500 ms, so
-      # each tick we wait for a nonzero acctid and only after ~10 empty
-      # ticks (~5 s: non-Steam client) give up and send 0/0 (username
-      # keying for the session). Campaign-gated (same idiom as the
-      # server-side blocks in this file): identify is a campaign-hydration
-      # event and must never fire at a battle server.
+      # --- Client identify without a Steam account id ---
+      # A known id goes out from the per-frame trigger above. Username keying
+      # (0) is not rushed, a late Steam would fork the character: it waits for
+      # a pass here that sees the ASI's -1 (Steam not running), or without the
+      # ASI for 10 passes (20 s, a campaign hour is 4 s).
       (try_begin),
           (neg|multiplayer_is_server),
           (multiplayer_is_campaign),
           (eq, "$g_coop_identify_sent", 0),
-          (assign, ":acct_lo", "$g_coop_my_steam_acctid"),
-          (assign, ":do_send", 0),
-          (try_begin),
-              (gt, ":acct_lo", 0),
-              (assign, ":do_send", 1),
-          (else_try),
-              # ASI sentinel -1: Steam confirmed not up -- send the
-              # username-keying identify NOW instead of burning the tick
-              # budget (the budget stays as the vanilla-client fallback).
-              (lt, ":acct_lo", 0),
-              (assign, ":acct_lo", 0),
-              (assign, ":do_send", 1),
-          (else_try),
-              (val_add, "$g_coop_identify_ticks", 1),
-              (ge, "$g_coop_identify_ticks", 10),
-              (assign, ":do_send", 1),
-          (try_end),
-          (eq, ":do_send", 1),
-          (assign, ":acct_hi", ":acct_lo"),
-          (val_mod, ":acct_lo", 0x10000),
-          (val_div, ":acct_hi", 0x10000),
-          (multiplayer_send_3_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
-              multiplayer_event_multiplayer_campaign_identify, ":acct_lo", ":acct_hi"),
-          (assign, "$g_coop_identify_sent", 1),
+          (val_add, "$g_coop_identify_ticks", 1),
+          (this_or_next|lt, "$g_coop_my_steam_acctid", 0),
+          (ge, "$g_coop_identify_ticks", 10),
+          (call_script, "script_coop_identify_send", 0),
       (try_end),
 
       # --- Client upgradeable-counts pull (once per connection) ---

@@ -771,6 +771,14 @@ int steam_tunnel_steam_missing(void) { return g_steam_missing; }
    post-boot either way). Recovery (Steam died mid-session): the engine
    flag is stale-1, so only a fresh SteamAPI_Init success counts. */
 #define STEAM_SELF_INIT_GRACE_MS 30000
+/* Steam running does not mean SteamAPI_Init succeeds: it also fails when the
+   account does not own the app or Steam runs with other rights, and every
+   failure leaks its ~32 MB arena. So failures are spaced out and counted for
+   the whole process; past the limit this process does without Steam. */
+#define STEAM_SELF_INIT_RETRY_MS     15000
+#define STEAM_SELF_INIT_MAX_FAILURES 3
+static int   g_self_init_failures;
+static DWORD g_self_init_last;
 
 /* Role OFF has nothing to tunnel yet (no invite has promoted it), so it must
    not hold this thread hostage waiting on a Steam client that may never
@@ -806,13 +814,25 @@ static int steam_wait_steam_ready(int recovering, DWORD timeout_ms) {
            actually connect. If the probe export is somehow absent we skip
            self-init entirely rather than risk the leak; the engine boot-init
            flag above remains the primary ready path. */
-        if (init_fn && running_fn && running_fn() &&
+        if (init_fn && running_fn &&
             (recovering || now - start > STEAM_SELF_INIT_GRACE_MS) &&
-            init_fn()) {
-            coop_log("[steam] SteamAPI_Init succeeded on the tunnel thread%s\n",
-                     recovering ? " (recovery)" : " (engine boot-init never flagged)");
-            g_steam_missing = 0;
-            return 1;
+            g_self_init_failures < STEAM_SELF_INIT_MAX_FAILURES &&
+            (g_self_init_failures == 0 ||
+             now - g_self_init_last > STEAM_SELF_INIT_RETRY_MS) &&
+            running_fn()) {
+            if (init_fn()) {
+                coop_log("[steam] SteamAPI_Init succeeded on the tunnel thread%s\n",
+                         recovering ? " (recovery)" : " (engine boot-init never flagged)");
+                g_steam_missing = 0;
+                g_self_init_failures = 0;
+                return 1;
+            }
+            g_self_init_last = GetTickCount();
+            g_self_init_failures++;
+            coop_log("[steam] SteamAPI_Init failed although Steam is running (%d of %d)%s\n",
+                     g_self_init_failures, STEAM_SELF_INIT_MAX_FAILURES,
+                     g_self_init_failures >= STEAM_SELF_INIT_MAX_FAILURES
+                         ? " -- no more tries, restart the game to use Steam" : "");
         }
         /* A configured role needs Steam; once the grace has elapsed and the
            probe still says Steam is down, publish the miss so the module can

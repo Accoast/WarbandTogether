@@ -3282,10 +3282,14 @@ mission_templates = [
           (eq, "$g_coop_local_cas_recording", 1),
           (ge, ":dead_agent_no", 0),
           (agent_is_human, ":dead_agent_no"),
+          # By team, not agent_is_ally: the side flags are swapped here, the
+          # teams are not. Ours are 1 and 3, the garrison's 0 and 2.
+          (agent_get_team, ":cas_side", ":dead_agent_no"),
+          (val_mod, ":cas_side", 2),
           (try_begin),
             # Every fallen ally but the player (killed or wounded, hero or not):
             # the debrief compares this with the fit troops brought.
-            (agent_is_ally, ":dead_agent_no"),
+            (eq, ":cas_side", "$attacker_team"),
             (get_player_agent_no, ":cas_player_agent"),
             (neq, ":dead_agent_no", ":cas_player_agent"),
             (agent_get_troop_id, ":fallen_troop_id", ":dead_agent_no"),
@@ -3297,12 +3301,12 @@ mission_templates = [
           (neg|troop_is_hero, ":cas_troop_id"),
           (try_begin),
             # Our fallen troops: count KILLED only (wounded recover in campaign).
-            (agent_is_ally, ":dead_agent_no"),
+            (eq, ":cas_side", "$attacker_team"),
             (eq, ":is_wounded", 0),
             (party_add_members, "p_coop_local_player_cas", ":cas_troop_id", 1),
           (else_try),
             # Enemies defeated (killed or wounded) -> XP basis.
-            (neg|agent_is_ally, ":dead_agent_no"),
+            (neq, ":cas_side", "$attacker_team"),
             (party_add_members, "p_coop_local_enemy_cas", ":cas_troop_id", 1),
           (try_end),
         (try_end),
@@ -3367,10 +3371,14 @@ mission_templates = [
           (eq, "$g_coop_local_cas_recording", 1),
           (ge, ":dead_agent_no", 0),
           (agent_is_human, ":dead_agent_no"),
+          # By team, not agent_is_ally: the side flags are swapped here, the
+          # teams are not. Ours are 1 and 3, the garrison's 0 and 2.
+          (agent_get_team, ":cas_side", ":dead_agent_no"),
+          (val_mod, ":cas_side", 2),
           (try_begin),
             # Every fallen ally but the player (killed or wounded, hero or not):
             # the debrief compares this with the fit troops brought.
-            (agent_is_ally, ":dead_agent_no"),
+            (eq, ":cas_side", "$attacker_team"),
             (get_player_agent_no, ":cas_player_agent"),
             (neq, ":dead_agent_no", ":cas_player_agent"),
             (agent_get_troop_id, ":fallen_troop_id", ":dead_agent_no"),
@@ -3382,12 +3390,12 @@ mission_templates = [
           (neg|troop_is_hero, ":cas_troop_id"),
           (try_begin),
             # Our fallen troops: count KILLED only (wounded recover in campaign).
-            (agent_is_ally, ":dead_agent_no"),
+            (eq, ":cas_side", "$attacker_team"),
             (eq, ":is_wounded", 0),
             (party_add_members, "p_coop_local_player_cas", ":cas_troop_id", 1),
           (else_try),
             # Enemies defeated (killed or wounded) -> XP basis.
-            (neg|agent_is_ally, ":dead_agent_no"),
+            (neq, ":cas_side", "$attacker_team"),
             (party_add_members, "p_coop_local_enemy_cas", ":cas_troop_id", 1),
           (try_end),
         (try_end),

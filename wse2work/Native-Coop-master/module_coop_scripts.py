@@ -10017,6 +10017,7 @@ coop_scripts = [
        (player_get_slot, ":char_state", ":player_no", slot_player_coop_char_state),
        (eq, ":char_state", 0),
        (player_set_slot, ":player_no", slot_player_coop_steam_acctid, ":acctid"),
+       (call_script, "script_coop_join_report", ":player_no", coop_join_step_identify),
 
        # On the map in the same step as the load that restores its saved
        # position (the restore skips a disabled party), so it is never
@@ -10210,11 +10211,56 @@ coop_scripts = [
            # No saved character -- trigger character creation
            (multiplayer_send_2_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_first_join, 0),
        (try_end),
+       (call_script, "script_coop_join_report", ":player_no", coop_join_step_sent),
+   ]),
+
+   # Server, debug launcher only: tells a joining player, and the console, how
+   # far the join has come. Times are real milliseconds, not campaign hours.
+   # Input: player_no, coop_join_step_*.
+   ("coop_join_report",
+   [
+       (store_script_param, ":player_no", 1),
+       (store_script_param, ":step", 2),
+       (try_begin),
+           (eq, "$g_coop_debug_reveal", 1),
+           (store_application_time, ":now"),
+           (try_begin),
+               (eq, ":step", coop_join_step_added),
+               (player_set_slot, ":player_no", slot_player_coop_join_ms, ":now"),
+           (try_end),
+           (player_get_slot, ":start", ":player_no", slot_player_coop_join_ms),
+           (store_sub, ":ms", ":now", ":start"),
+           (multiplayer_send_3_int_to_player, ":player_no", multiplayer_event_multiplayer_campaign_server_events,
+               multiplayer_event_multiplayer_campaign_server_event_join_step, ":step", ":ms"),
+           (str_store_player_username, s0, ":player_no"),
+           (assign, reg1, ":step"),
+           (assign, reg2, ":ms"),
+           (display_message, "@[JOIN] {s0}: step {reg1} after {reg2} ms"),
+       (try_end),
+   ]),
+
+   # Client, ch125 ev 70.
+   ("coop_client_recv_join_step",
+   [
+       (store_script_param, ":step", 1),
+       (store_script_param, ":ms", 2),
+       (assign, reg1, ":ms"),
+       (try_begin),
+           (eq, ":step", coop_join_step_added),
+           (display_message, "@[JOIN] Connected: the server has added you."),
+       (else_try),
+           (eq, ":step", coop_join_step_identify),
+           (display_message, "@[JOIN] Server knows who you are ({reg1} ms after connecting). Loading your character."),
+       (else_try),
+           # Sent last, so everything before it has arrived.
+           (display_message, "@[JOIN] Character received, ready to play (sent {reg1} ms after connecting)."),
+       (try_end),
    ]),
 
    ("multiplayer_campaign_player_joined",
    [
 		(store_script_param, ":player_no", 1),
+		(call_script, "script_coop_join_report", ":player_no", coop_join_step_added),
 
 		# Hydration-fallback countdown (NOT a timestamp): 10 passes of the
 		# 0.5 s timeout trigger in module_simple_triggers.py = ~5 s. Tick
@@ -16534,6 +16580,11 @@ coop_scripts = [
             (store_script_param, ":p3", 3),
             (store_add, ":troop_no", multiplayer_campaign_player_troops_begin, ":p2"),
             (troop_set_type, ":troop_no", ":p3"),
+        (else_try),
+            (eq, ":event_type", multiplayer_event_multiplayer_campaign_server_event_join_step),  # 70
+            (store_script_param, ":p2", 2),
+            (store_script_param, ":p3", 3),
+            (call_script, "script_coop_client_recv_join_step", ":p2", ":p3"),
 		(try_end),
     ]),
 

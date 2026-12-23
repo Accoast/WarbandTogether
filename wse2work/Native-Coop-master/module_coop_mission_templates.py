@@ -291,6 +291,28 @@ coop_respawn_as_bot = (
 
 
 
+# The single-player battle messages on a battle server: the engine prints
+# them only in single player. The server reports, each client prints
+# (coop_client_battle_kill / _damage).
+coop_battle_report_kill = (
+  ti_on_agent_killed_or_wounded, 0, 0, [(multiplayer_is_server)],
+    [
+      (store_trigger_param_1, ":dead_agent"),
+      (store_trigger_param_2, ":killer_agent"),
+      (store_trigger_param_3, ":wounded"),
+      (call_script, "script_coop_battle_report_kill", ":dead_agent", ":killer_agent", ":wounded"),
+    ])
+
+# Listed before coop_server_reduce_damage, which sets the trigger result.
+coop_battle_report_hit = (
+  ti_on_agent_hit, 0, 0, [(multiplayer_is_server)],
+    [
+      (store_trigger_param_1, ":hit_agent"),
+      (store_trigger_param_2, ":attacker_agent"),
+      (store_trigger_param_3, ":damage"),
+      (call_script, "script_coop_battle_report_hit", ":hit_agent", ":attacker_agent", ":damage"),
+    ])
+
 # Trigger Param 1: damage inflicted agent_id
 # Trigger Param 2: damage dealer agent_id
 # Trigger Param 3: inflicted damage
@@ -551,6 +573,8 @@ coop_mission_templates = [
     [
 
       coop_server_check_polls,
+      coop_battle_report_kill,
+      coop_battle_report_hit,
       coop_server_reduce_damage,
       coop_respawn_as_bot,
       coop_battle_identify_send,
@@ -4722,6 +4746,8 @@ coop_mission_templates = [
     [
 
       coop_server_check_polls,
+      coop_battle_report_kill,
+      coop_battle_report_hit,
       coop_server_reduce_damage,
       coop_respawn_as_bot,
       coop_battle_identify_send,

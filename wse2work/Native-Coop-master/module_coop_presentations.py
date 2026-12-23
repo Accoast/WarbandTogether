@@ -1856,7 +1856,7 @@ coop_presentations = [
         (else_try),
           (eq, "$coop_toggle_messages", 1),
           (assign, "$coop_toggle_messages", 0),
-          (display_message, "@Messages: show xp"),
+          (display_message, "@Messages: on"),
         (try_end),
 
       (else_try),

@@ -65,7 +65,8 @@ JOINER game (engine mbnet)          HOST game client (bridge)      HOST dedicate
   Steam and rebuilds the role from scratch (backoff 5s -> 60s cap). If
   the engine's one-shot boot init never ran, the thread self-inits after
   a 30 s grace — but ONLY when `SteamAPI_IsSteamRunning()` reports Steam
-  up. This gate is load-bearing: a FAILED `SteamAPI_Init` leaks a ~32 MB
+  up, and after 3 failures not at all (init can fail with Steam running).
+  Both gates are load-bearing: a FAILED `SteamAPI_Init` leaks a ~32 MB
   GameNetworkingSockets relay arena, so the pre-gate 250 ms blind retry
   exhausted the 32-bit address space in ~25 s and raised
   `EXCEPTION_OUT_OF_MEMORY` (fixed `09da2f7`, 2026-08-29; runtime-verified

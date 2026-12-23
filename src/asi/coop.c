@@ -152,23 +152,10 @@ static DWORD WINAPI s59_writer_thread(LPVOID param) {
         rglstring_set_sso((char *)(STRING_REG_BASE + 57 * STRING_REG_STRIDE), g_cfg.password);  /* mirror for module_simple_triggers.py's deferred battle connect */
         if (!written) { coop_log("s59=%s\n", g_cfg.host_ip); written = 1; }
 
-        /* Republish the Steam account id every tick: the engine wipes
-           module globals on every server connect, and a module-side
-           startup zero must never stick (project-state lesson).
-           -1 = "Steam not up right now" -- lets the module send its
-           username-keying identify immediately instead of burning the
-           ~5 s no-report tick budget (which delays new-char creation
-           and battle spawn by that long on no-Steam clients). A later
-           tick overwrites the sentinel with the real acctid if Steam
-           comes up; the module latches identify per connection. */
-        if (g_gv.my_steam_acctid >= 0) {
-            modglobals_set(g_gv.my_steam_acctid,
-                           acctid_global_value(steam_tunnel_local_acctid()));
-        }
-
         /* Publish whether a Steam-needing role has given up finding Steam, so
            the module can warn the host in-game. Republished every tick for the
-           same reason as the acctid: the engine wipes module globals on connect. */
+           same reason as the acctid (publish_steam_acctid): the engine wipes
+           module globals on connect. */
         if (g_gv.steam_missing >= 0)
             modglobals_set(g_gv.steam_missing, steam_tunnel_steam_missing());
 
@@ -303,10 +290,22 @@ static void engine_set_window(int window) {
     ((void (__stdcall *)(int))ADDR_SET_WINDOW)(window);
 }
 
-static void __cdecl autojoin_framemove_pre(void) {
+/* Every frame: the engine wipes module globals on every server connect, and
+   the character only loads once the module has the id back. The id itself is
+   kept by the tunnel for the whole process. -1 = Steam not up right now, so
+   the module identifies by username at once; if Steam comes up later the real
+   id replaces it, and the module latches identify per connection. */
+static void publish_steam_acctid(void) {
+    if (g_gv.my_steam_acctid >= 0)
+        modglobals_set(g_gv.my_steam_acctid,
+                       acctid_global_value(steam_tunnel_local_acctid()));
+}
+
+static void __cdecl app_framemove_pre(void) {
     const int *begin = *(const int **)ADDR_OPEN_WINDOWS_BEGIN;
     const int *end   = *(const int **)ADDR_OPEN_WINDOWS_END;
     autojoin_env env;
+    publish_steam_acctid();
     env.switching_module      = (volatile unsigned char *)ADDR_SWITCHING_MODULE;
     env.switching_to_campaign = (volatile unsigned char *)ADDR_SWITCHING_TO_CAMPAIGN;
     env.connect_to_server     = (volatile unsigned char *)ADDR_DIRECT_CONNECT_FLAG;
@@ -328,7 +327,7 @@ static void __cdecl autojoin_framemove_pre(void) {
 __declspec(naked) void autojoin_framemove_detour(void) {
     __asm {
         push ecx
-        call autojoin_framemove_pre
+        call app_framemove_pre
         pop  ecx
         jmp  [g_aj_trampoline]
     }
@@ -716,10 +715,11 @@ BOOL APIENTRY DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
         coop_log("browser frameMove hooked at 0x%X\n", ADDR_BROWSER_FRAMEMOVE);
 
         /* Auto-join on invite landing: per-frame arm/fire/cleanup driver.
-           Idles on a single armed-bit read for LAN/no-Steam sessions. */
+           Idles on a single armed-bit read for LAN/no-Steam sessions.
+           Also publishes the Steam account id. */
         hook_install(ADDR_FRAMEMOVE, autojoin_framemove_detour,
                      FRAMEMOVE_PROLOGUE_SIZE, g_aj_saved, &g_aj_trampoline);
-        coop_log("app frameMove hooked at 0x%X (auto-join driver)\n", ADDR_FRAMEMOVE);
+        coop_log("app frameMove hooked at 0x%X (auto-join driver, acctid)\n", ADDR_FRAMEMOVE);
 
         /* Patch addExperienceToTroop to allow negative XP (Fix H).
            Engine clamps xp_amount < 0 to 0 at 0x4B84A9 (8 bytes:

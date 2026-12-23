@@ -1,9 +1,8 @@
 /* asi_publish -- the values the client ASI's 500 ms thread publishes.
  *
- * The thread re-aims the campaign address at the Steam tunnel, republishes
- * the Steam account id into a module global (the engine wipes module
- * globals on every connect), and arms the post-battle return hop once per
- * "battle over" signal.
+ * The thread re-aims the campaign address at the Steam tunnel and arms the
+ * post-battle return hop once per "battle over" signal. The Steam account id
+ * goes into its module global every frame instead (publish_steam_acctid).
  */
 
 #ifndef COOP_ASI_PUBLISH_H

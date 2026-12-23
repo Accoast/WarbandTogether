@@ -16,7 +16,7 @@
 typedef struct asi_gvars {
     int encountered_party;    /* $g_encountered_party */
     int asi_local_mission;    /* $g_coop_asi_local_mission: the kind requested before change_screen_mission */
-    int my_steam_acctid;      /* $g_coop_my_steam_acctid: republished every 500 ms */
+    int my_steam_acctid;      /* $g_coop_my_steam_acctid: republished every frame */
     int return_to_campaign;   /* $g_coop_return_to_campaign: "battle over", arm the return hop */
     int steam_missing;        /* $g_coop_steam_missing: 1 = a Steam role found no Steam */
     local_result_src result;  /* $g_coop_result_*: the debrief's result */

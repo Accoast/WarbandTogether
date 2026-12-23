@@ -1,4 +1,5 @@
 @echo off
 cd /d "%~dp0"
-python run_module_build.py
+C:\Python27\python.exe run_module_build.py
 exit /b %errorlevel%
+pause

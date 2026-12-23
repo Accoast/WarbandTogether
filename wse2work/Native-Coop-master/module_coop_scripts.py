@@ -10248,12 +10248,39 @@ coop_scripts = [
        (try_begin),
            (eq, ":step", coop_join_step_added),
            (display_message, "@[JOIN] Connected: the server has added you."),
+           (store_application_time, "$g_coop_join_t_added"),
        (else_try),
            (eq, ":step", coop_join_step_identify),
            (display_message, "@[JOIN] Server knows who you are ({reg1} ms after connecting). Loading your character."),
+           # Where that time went on this side, all from "Connected" above.
+           # -1 = never happened before the identify went out.
+           (call_script, "script_coop_join_ms_since_added", "$g_coop_join_t_map"),
+           (assign, reg1, reg0),
+           (call_script, "script_coop_join_ms_since_added", "$g_coop_join_t_id"),
+           (assign, reg2, reg0),
+           (call_script, "script_coop_join_ms_since_added", "$g_coop_join_t_party"),
+           (assign, reg3, reg0),
+           (call_script, "script_coop_join_ms_since_added", "$g_coop_join_t_sent"),
+           (assign, reg4, reg0),
+           (assign, reg5, "$g_coop_join_fast"),
+           (assign, reg6, "$g_coop_my_steam_acctid"),
+           (val_min, reg6, 1),  # 1 = has an id (not shown), -1 = no Steam
+           (display_message, "@[JOIN] Client: map {reg1}, id {reg2} (kind {reg6}), party {reg3}, sent {reg4} ms by the {reg5?fast:backup} way."),
        (else_try),
            # Sent last, so everything before it has arrived.
            (display_message, "@[JOIN] Character received, ready to play (sent {reg1} ms after connecting)."),
+       (try_end),
+   ]),
+
+   # Client, for the line above. Input: an application time, 0 = never.
+   # Output: reg0 = ms from the server's "added" message to it, -1 = never.
+   ("coop_join_ms_since_added",
+   [
+       (store_script_param, ":time", 1),
+       (assign, reg0, -1),
+       (try_begin),
+           (gt, ":time", 0),
+           (store_sub, reg0, ":time", "$g_coop_join_t_added"),
        (try_end),
    ]),
 
@@ -18985,6 +19012,7 @@ coop_scripts = [
      (multiplayer_send_3_int_to_server, multiplayer_event_multiplayer_campaign_client_events,
          multiplayer_event_multiplayer_campaign_identify, ":acct_lo", ":acct_hi"),
      (assign, "$g_coop_identify_sent", 1),
+     (store_application_time, "$g_coop_join_t_sent"),
    ]),
 
   # Client: send a marketplace trade as soon as a center menu is back.

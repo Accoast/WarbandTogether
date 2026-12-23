@@ -4647,6 +4647,32 @@ simple_triggers = [
 		(call_script, "script_coop_world_save"),
 	]),
 
+  # Client join timing, shown by coop_client_recv_join_step (debug launcher
+  # only): the first map frame, and the first frames that have the ASI's
+  # Steam id and the own party id. Globals are wiped on every connect.
+  (0,
+   [
+      (eq, "$g_coop_identify_sent", 0),
+      (neg|multiplayer_is_server),
+      (multiplayer_is_campaign),
+      (store_application_time, ":now"),
+      (try_begin),
+          (eq, "$g_coop_join_t_map", 0),
+          (assign, "$g_coop_join_t_map", ":now"),
+      (try_end),
+      (try_begin),
+          (eq, "$g_coop_join_t_id", 0),
+          (neq, "$g_coop_my_steam_acctid", 0),
+          (assign, "$g_coop_join_t_id", ":now"),
+      (try_end),
+      (eq, "$g_coop_join_t_party", 0),
+      (multiplayer_get_my_player, ":my_player"),
+      (ge, ":my_player", 0),
+      (player_get_party_id, ":my_party", ":my_player"),
+      (gt, ":my_party", 0),
+      (assign, "$g_coop_join_t_party", ":now"),
+   ]),
+
   # Client identify: every frame, not only in the 0.5 poller below. Its
   # interval is campaign hours (2 s), and the character only loads once this
   # arrives. The ASI gives the Steam account id, or -1 without Steam (username
@@ -4665,6 +4691,7 @@ simple_triggers = [
       (assign, ":acct", "$g_coop_my_steam_acctid"),
       (val_max, ":acct", 0),
       (call_script, "script_coop_identify_send", ":acct"),
+      (assign, "$g_coop_join_fast", 1),
    ]),
 
   # Screen close poller: party + character snapshot-diff

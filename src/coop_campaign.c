@@ -215,7 +215,7 @@ static void stop_ipc_thread(void) {
 /*  and goes on. Until the join is through, every event queued for    */
 /*  the joiner gets that mode and a packet may leave every frame.     */
 /*  Under packet loss the mode can deliver events twice, so this is   */
-/*  for loopback joins only, and off when the Steam tunnel is on:     */
+/*  for joins from this PC only, and off when the Steam tunnel is on: */
 /*  tunnel joiners look like loopback too. See docs/flows/            */
 /*  campaign-join.md.                                                 */
 /* ------------------------------------------------------------------ */
@@ -270,6 +270,33 @@ static int fj_unacked(const char *player) {
     return n;
 }
 
+/* Is this IPv4 (network byte order) an address of this PC? A join from the
+   server browser arrives from the LAN address, not from 127.0.0.1. */
+static int fj_is_this_pc(DWORD ip) {
+    char buf[sizeof(SOCKET_ADDRESS_LIST) + 64 * (sizeof(SOCKET_ADDRESS) + 32)];
+    SOCKET_ADDRESS_LIST *list = (SOCKET_ADDRESS_LIST *)buf;
+    DWORD got = 0;
+    SOCKET s;
+    int i, ok = 0;
+
+    if ((ip & 0xFF) == 127) return 1;
+    if (ip == 0) return 0;
+    s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return 0;
+    if (WSAIoctl(s, SIO_ADDRESS_LIST_QUERY, NULL, 0, buf, sizeof(buf),
+                 &got, NULL, NULL) == 0) {
+        for (i = 0; i < list->iAddressCount; i++) {
+            const struct sockaddr_in *a =
+                (const struct sockaddr_in *)list->Address[i].lpSockaddr;
+            if (a->sin_family == AF_INET && a->sin_addr.s_addr == ip) ok = 1;
+        }
+    } else {
+        coop_log("[fastjoin] address list failed: %d\n", WSAGetLastError());
+    }
+    closesocket(s);
+    return ok;
+}
+
 static void fj_report_on(void) {
     modglobals_set(g_gv.fj_events, g_fj.events);
     modglobals_set(g_gv.fj_state, FJ_STATE_ON);
@@ -295,7 +322,7 @@ static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
 
     player = fj_player(player_no);
     ip = (const BYTE *)(player + CAMP_NETPLAYER_OFF_IP);
-    if (ip[0] != 127 || player_no <= 0 || player_no >= FJ_MAX_PLAYERS) {
+    if (!fj_is_this_pc(*(const DWORD *)ip) || player_no <= 0 || player_no >= FJ_MAX_PLAYERS) {
         coop_log("[fastjoin] player %d from %d.%d.%d.%d: stock join\n",
                  player_no, ip[0], ip[1], ip[2], ip[3]);
         modglobals_set(g_gv.fj_state, FJ_STATE_STOCK);
@@ -307,7 +334,8 @@ static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
     g_fj.snapshot_ms = -1;
     g_fj.events = n;
     fj_report_on();
-    coop_log("[fastjoin] player %d from this PC: %d events of world data\n", player_no, n);
+    coop_log("[fastjoin] player %d from this PC (%d.%d.%d.%d): %d events of world data\n",
+             player_no, ip[0], ip[1], ip[2], ip[3], n);
 }
 
 /* Every frame, before the engine's own tick and send. */

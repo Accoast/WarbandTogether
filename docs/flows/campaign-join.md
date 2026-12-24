@@ -1,7 +1,8 @@
 # Flow: Campaign Join (identify, world snapshot, character load)
 
-**Status:** DRAFT. Identify (row 1) runtime-verified 2026-12-24; the fast
-snapshot (row 3) is implemented but not runtime-tested
+**Status:** DRAFT. Identify (row 1) and the fast snapshot (row 3) for joins
+from 127.0.0.1 runtime-verified 2026-12-24; joins from the PC's LAN address
+not tested yet
 **Validated against commit:** `faster-join` `8b8299f` + the join patches of
 2026-12-24. Engine VAs from RE 2026-12-24 against the deployed 1145 campaign
 exe, without the workbench project; function names marked * are ours.
@@ -39,7 +40,7 @@ sequenceDiagram
 | # | Step | File / binary | Line / VA | Symbol |
 |---|------|---------------|-----------|--------|
 | 1 | Queue the world snapshot on the joiner, all in resend mode 0 | campaign exe | 0x49DEF0 (called from 0x497413) | `mbnetNetworkServer::syncPlayer` |
-| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 436 | `sync_player_detour`, installed by `install_fast_join` |
+| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 316 | `sync_player_detour`, installed by `install_fast_join` |
 | 3 | Join handler; also loads the character if the identify came first | `module_coop_scripts.py` | 10289, 10374 | `multiplayer_campaign_player_joined` |
 | 4 | Steam account id into the module global, every frame | `src/asi/coop.c` | 298 | `publish_steam_acctid` |
 | 5 | Client identify, per frame | `module_simple_triggers.py` | 4676 | `coop_identify_send` (`module_coop_scripts.py` 19025) |
@@ -69,11 +70,10 @@ sequenceDiagram
 
 ## Why a join takes seconds
 
-**Open again, 2026-12-24:** with the plugin replaced by the version that
-sends without waiting, the join still took 2.6 s on the same PC. Either that
-plugin was not in effect, or the resend mode is not what limits a local join.
-The rules below are read from the exe; that they cause the 2.6 s is not
-proven. The debug launcher now shows both sides' times on screen.
+**Confirmed in game, 2026-12-24** (one PC, same build, 3861 events): 2710 ms
+from the first map frame to the character in resend mode 0, 788 ms in mode 1.
+The client drew 242 and 69 frames in that time with no pause over 13 ms, so it
+was waiting for data, not loading.
 
 `syncPlayer` queues one event per player, per party and per **troop stack of
 every party**. All that module scripts send to the joiner waits behind them.
@@ -111,8 +111,11 @@ In the last case one lost packet doubled 364 events, one lost ack 455.
 
 ## Invariants
 
-- Resend mode 1 only for joiners on this PC (127.x.x.x), and not with
+- Resend mode 1 only for joiners on this PC, and not with
   `SteamHost=1`: tunnel joiners look like loopback too (anchor 2).
+- "On this PC" is not just 127.0.0.1: a join from the server browser comes
+  from the PC's LAN address, only the automatic reconnect uses loopback
+  (`fj_is_this_pc`).
 - Never gate a client's join step on something the server sends at join, the
   own party id included: it arrives behind the snapshot (anchor 5).
 - An identify that comes before the join handler is kept, not dropped
@@ -128,15 +131,16 @@ Single player has no join; "native" here is the stock engine.
 |---|----------|---------------|--------------------------------|---------|
 | 1 | Server learns who the player is | First map frame with the id (5) | No native counterpart. Before: waited for the own party id, so always fell back to the 2 s poller (334 and 1802 ms seen); now 26 ms | OK, runtime-verified 2026-12-24 |
 | 2 | Snapshot to network joiners | Stock | Mode 0, one packet per round trip (1, 11-13) | OK (stock, slow; see Open questions) |
-| 3 | Snapshot to a joiner on this PC | Mode 1 (2) | Same as row 2 | UNKNOWN until tested in game |
+| 3 | Snapshot to a joiner on this PC | Mode 1 (2) | Same as row 2 | OK for 127.0.0.1, runtime-verified 2026-12-24; from the LAN address not tested yet |
 
 ## Fix list
 
-None. Row 3 waits for its runtime test.
+None.
 
 ## Open questions
 
-- Row 3 in game: the real join time, and that no troop stack is doubled.
+- Row 3 in game: a join from the server browser (LAN address), and that no
+  troop stack is doubled.
 - Fast snapshot for network joiners: send a serial with each event and let
   `warband_coop.asi` drop repeats and restore the order. Parked: the client
   exe's event reader has not been looked at, and every player needs the same

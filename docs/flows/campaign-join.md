@@ -40,7 +40,7 @@ sequenceDiagram
 | # | Step | File / binary | Line / VA | Symbol |
 |---|------|---------------|-----------|--------|
 | 1 | Queue the world snapshot on the joiner, all in resend mode 0 | campaign exe | 0x49DEF0 (called from 0x497413) | `mbnetNetworkServer::syncPlayer` |
-| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 387 | `sync_player_detour`, installed by `install_fast_join` |
+| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 415 | `sync_player_detour`, installed by `install_fast_join` |
 | 3 | Join handler; also loads the character if the identify came first | `module_coop_scripts.py` | 10289, 10374 | `multiplayer_campaign_player_joined` |
 | 4 | Steam account id into the module global, every frame | `src/asi/coop.c` | 298 | `publish_steam_acctid` |
 | 5 | Client identify, per frame | `module_simple_triggers.py` | 4676 | `coop_identify_send` (`module_coop_scripts.py` 19025) |
@@ -52,6 +52,8 @@ sequenceDiagram
 | 11 | Pick one packet's events: 10400 bits (1300 B) or 250 events, 19 header bits each | campaign exe | 0x4A6AC0 | `fillPacket`* |
 | 12 | Ack: remove the packet's events from the queue, front first | campaign exe | 0x499890 | -- |
 | 13 | Receive rule: take an event only if the packet it was first sent in is newer than the last one received | campaign exe | 0x497290 | reader 0x4971D0; client side assumed the same, not checked |
+| 14 | Local joiner: several packets in one frame | `src/coop_campaign.c` | 342 | `fj_burst`, calls `sendToPlayer` 0x499D30 |
+| 15 | Read the client's acks: 30 at most per client packet | campaign exe | 0x496C53 | -- |
 
 ## State & events
 
@@ -109,8 +111,29 @@ assumed; the exe's own code of anchors 11 and 12, 4500 made-up events of
 
 In the last case one lost packet doubled 364 events, one lost ack 455.
 
+### Several packets per frame
+
+Still one packet per server frame in the 788 ms above. `fj_burst` now sends
+up to 24 at once and refills as acks come in. Not measured in game yet.
+Emulated with 3861 events of 95 bits, 10 ms frames and acks after 30 ms, on
+the exe's own `sendToPlayer` and ack code: 460 ms before, 80 ms now, 43
+packets both times, nothing missing or doubled. In the real server process the
+plugin's own loop sent the same queue in two rounds, 24 + 19 packets.
+
+The server exe reads up to 1000 datagrams per frame and keeps 100 per player.
+The client is assumed to do the same; its exe was not looked at.
+
+**Packet loss** is what keeps this off the network. The ack code (anchor 12)
+stops at the first event older than the one it looks for (`jl` at 0x499975).
+Emulated, one lost packet doubled 1710 events; with that jump removed, 0, and
+only the lost packet was sent again, late. A lost ACK still doubled 2160.
+
 ## Invariants
 
+- At most 30 packets unconfirmed in resend mode 1 (anchor 15). What the client
+  cannot confirm is sent again and arrives twice. `FJ_MAX_UNACKED` is 24.
+- Every packet needs its own packet number (0x8CF21C). The engine raises it
+  once per tick, and a client drops a number it has already seen.
 - Resend mode 1 only for joiners on this PC, and not with
   `SteamHost=1`: tunnel joiners look like loopback too (anchor 2).
 - "On this PC" is not just 127.0.0.1: a join from the server browser comes
@@ -141,7 +164,8 @@ None.
 
 - Row 3 in game: a join from the server browser (LAN address), and that no
   troop stack is doubled.
-- Fast snapshot for network joiners: send a serial with each event and let
+- Fast snapshot for network joiners: the 0x499975 change covers lost packets,
+  not lost acks or late events. Full fix: send a serial with each event and let
   `warband_coop.asi` drop repeats and restore the order. Parked: the client
   exe's event reader has not been looked at, and every player needs the same
   ASI version.

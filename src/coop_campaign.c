@@ -284,7 +284,8 @@ static void install_row_guard(void) {
 /*  a join moves one packet (1300 bytes / 250 events) per round trip, */
 /*  whatever the send rate. Its other resend mode sends an event once */
 /*  and goes on. Until the join is through, every event queued for    */
-/*  the joiner gets that mode and a packet may leave every frame.     */
+/*  the joiner gets that mode, and as many packets leave per frame as */
+/*  the client can confirm at once.                                   */
 /*  Under packet loss the mode can deliver events twice, so this is   */
 /*  for joins from this PC only, and off when the Steam tunnel is on: */
 /*  tunnel joiners look like loopback too. See docs/flows/            */
@@ -292,8 +293,8 @@ static void install_row_guard(void) {
 /* ------------------------------------------------------------------ */
 
 #define FJ_MAX_PLAYERS   250
-#define FJ_MAX_UNACKED   32      /* packets; the engine's own packet queue holds 100 */
-#define FJ_TRICKLE_MS    100     /* packet rate while over that limit */
+#define FJ_MAX_UNACKED   24      /* packets; one client packet confirms 30 at most, any more would be sent twice */
+#define FJ_TRICKLE_MS    500     /* packet rate while over that limit */
 #define FJ_QUIET_MS      2000    /* queue empty this long = join is through */
 #define FJ_LIMIT_MS      10000
 #define FJ_TRACE_MS      250
@@ -319,15 +320,42 @@ static char *fj_player(int player_no) {
     return *(char **)REBASE(CAMP_ADDR_PLAYERS_PTR) + player_no * CAMP_NETPLAYER_SIZE;
 }
 
+typedef void (__fastcall *send_to_player_fn)(void *server, void *edx, int player_no);
+static int g_burst_ok = 0;
+
 /* Switches every queued event to "send once"; returns the queue length. */
-static int fj_send_once(char *player) {
+static int fj_send_once(char *player, int *unsent) {
     char *ev   = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS);
     char *last = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS + 4);
     int n = 0;
     for (; ev < last; ev += CAMP_NETEVENT_SIZE, n++) {
         int *resend = (int *)(ev + CAMP_NETEVENT_OFF_RESEND);
         if (*resend == 0) *resend = 1;
+        if (*(int *)(ev + CAMP_NETEVENT_OFF_FIRST_PACKET) == 0) (*unsent)++;
     }
+    return n;
+}
+
+/* Builds packets until every event is out or `room` packets are. The engine
+   sends them all at the end of its tick. It numbers packets by tick, and the
+   client drops a number it has seen, so each one needs its own. */
+static int fj_burst(char *player, int player_no, int unsent, int room) {
+    CRITICAL_SECTION *lock = (CRITICAL_SECTION *)REBASE(CAMP_ADDR_NET_LOCK);
+    int n = 0, left = unsent;
+
+    EnterCriticalSection(lock);
+    while (left > 0 && n < room) {
+        ++*(volatile LONG *)REBASE(CAMP_ADDR_PACKET_NUMBER);
+        *(double *)(player + CAMP_NETPLAYER_OFF_NEXT_SEND) = 0.0;
+        ((send_to_player_fn)REBASE(CAMP_ADDR_SEND_TO_PLAYER))(
+            (void *)REBASE(CAMP_ADDR_NET_SERVER), 0, player_no);
+        unsent = left;
+        left = 0;
+        fj_send_once(player, &left);
+        if (left >= unsent) break;      /* the engine refused */
+        n++;
+    }
+    LeaveCriticalSection(lock);
     return n;
 }
 
@@ -387,7 +415,7 @@ static void fj_stop(char *player, const char *why) {
 static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
     char *player;
     const BYTE *ip;
-    int n;
+    int n, unsent = 0;
 
     ((sync_player_fn)g_sync_trampoline)(mgr, edx, player_no);
 
@@ -399,7 +427,7 @@ static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
         modglobals_set(g_gv.fj_state, FJ_STATE_STOCK);
         return;
     }
-    n = fj_send_once(player);
+    n = fj_send_once(player, &unsent);
     g_fj.player_no = player_no;
     g_fj.start = g_fj.last_busy = g_fj.last_trace = g_fj.last_sent = GetTickCount();
     g_fj.snapshot_ms = -1;
@@ -414,7 +442,7 @@ static void fj_on_frame(void) {
     char *player;
     double *next_send;
     DWORD now;
-    int queued, unacked;
+    int queued, unacked, unsent = 0, sent;
 
     if (!g_fj.player_no) return;
     player = fj_player(g_fj.player_no);
@@ -425,7 +453,7 @@ static void fj_on_frame(void) {
     /* The module zeroes its globals on the server's first tick. */
     if (modglobals_get_int(g_gv.fj_state, FJ_STATE_ON) == 0) fj_report_on();
     now     = GetTickCount();
-    queued  = fj_send_once(player);
+    queued  = fj_send_once(player, &unsent);
     unacked = fj_unacked(player);
 
     if (queued) g_fj.last_busy = now;
@@ -446,7 +474,15 @@ static void fj_on_frame(void) {
     next_send = (double *)(player + CAMP_NETPLAYER_OFF_NEXT_SEND);
     if (queued && unacked >= FJ_MAX_UNACKED && now - g_fj.last_sent < FJ_TRICKLE_MS) {
         *next_send = FJ_HOLD;
-    } else if (queued || *next_send == FJ_HOLD) {
+        return;
+    }
+    if (g_burst_ok && unsent && unacked < FJ_MAX_UNACKED) {
+        sent = fj_burst(player, g_fj.player_no, unsent, FJ_MAX_UNACKED - unacked);
+        coop_log("[fastjoin] %5d ms: %d packets in one frame\n", (int)(now - g_fj.start), sent);
+        g_fj.last_sent = now;
+        /* The engine's own packet of this tick would be one too many. */
+        *next_send = unacked + sent >= FJ_MAX_UNACKED ? FJ_HOLD : 0.0;
+    } else if (unsent || *next_send == FJ_HOLD) {
         *next_send = 0.0;
         g_fj.last_sent = now;
     }
@@ -675,7 +711,13 @@ static void install_fast_join(void) {
     if (hook_install_verified(REBASE(CAMP_ADDR_SYNC_PLAYER), sync_player_detour,
                               CAMP_SYNC_PLAYER_PROLOGUE_SIZE, prologue,
                               g_sync_saved, &g_sync_trampoline))
-        coop_log("[fastjoin] on for joins from this PC\n");
+    {
+        static const BYTE send_prologue[] = CAMP_SEND_TO_PLAYER_PROLOGUE_BYTES;
+        g_burst_ok = memcmp((void *)REBASE(CAMP_ADDR_SEND_TO_PLAYER), send_prologue,
+                            CAMP_SEND_TO_PLAYER_PROLOGUE_SIZE) == 0;
+        coop_log("[fastjoin] on for joins from this PC, %s\n",
+                 g_burst_ok ? "several packets per frame" : "one packet per frame");
+    }
 }
 
 static void install_hooks(void) {

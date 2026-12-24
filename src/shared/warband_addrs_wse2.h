@@ -785,6 +785,12 @@ static __inline int mm_encounter_side(void) {
 #define CAMP_ADDR_NUM_NET_PLAYERS       0x8CEF90  /* connected players; at 0 the engine skips ~99% of game frames */
 #define CAMP_ADDR_PLAYERS_PTR           0x8CEFF0  /* CAMP_ADDR_NETMGR_DATA + 0xD0: mbnetPlayer array */
 #define CAMP_NETPLAYER_SIZE             0x348
+#define CAMP_ADDR_SEND_TO_PLAYER         0x499D30  /* mbnetNetworkServer::sendToPlayer(player): builds one packet, queues it for the frame's flush */
+#define CAMP_SEND_TO_PLAYER_PROLOGUE_SIZE  8       /* push ebp; mov ebp,esp; and esp,-8; push -1 */
+#define CAMP_SEND_TO_PLAYER_PROLOGUE_BYTES { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x6A, 0xFF }
+#define CAMP_ADDR_NET_SERVER            0x935500  /* its this */
+#define CAMP_ADDR_NET_LOCK              0x9354CC  /* CRITICAL_SECTION held by the engine's send sweep */
+#define CAMP_ADDR_PACKET_NUMBER         0x8CF21C  /* +1 per server tick, not per packet */
 #define CAMP_NETPLAYER_OFF_IP           0x54      /* IPv4, network byte order */
 #define CAMP_NETPLAYER_OFF_STATUS       0x0       /* 2 = connected */
 #define CAMP_NETPLAYER_OFF_ACKED        0x198     /* newest of our packets the client acked */
@@ -794,6 +800,7 @@ static __inline int mm_encounter_side(void) {
 #define CAMP_NETPLAYER_OFF_UPLOAD       0x2FC     /* bytes/s, AIMD */
 #define CAMP_NETPLAYER_OFF_NEXT_SEND    0x300     /* double, seconds: no packet before this */
 #define CAMP_NETEVENT_SIZE              0x228
+#define CAMP_NETEVENT_OFF_FIRST_PACKET  0x20C     /* packet it was first sent in, 0 = not sent yet */
 #define CAMP_NETEVENT_OFF_RESEND        0x214     /* 0 = in every packet until acked, 1 = once, again only if skipped by a later ack */
 #define DED_ADDR_AGENT_DIE         0x44B090  /* mbAgent::die, 5-byte hookable prologue */
 #define DED_ADDR_TRIGGER_EXECUTE   0x51AB30  /* mbTriggerManager::execute */

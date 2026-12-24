@@ -108,6 +108,16 @@ sequenceDiagram
   operand against `REBASE(stock .rdata VA)` and writes the address of
   `g_backlog_period_s`; the shared 0.1f dword is never rewritten (anchors
   12, 16-17).
+- The engine lists a client's changed rows (4 per party) in a stack array of
+  10000 with no bounds check (0x49A330, called from `sendToPlayer`). A joiner
+  needs every row that changed since the server started, so on a server that
+  ran for hours a join overflowed it: crash at 0x49B74F, 10006 entries, seen
+  2026-12-24 after about 11 h. `send_replication_detour`
+  (`src/coop_campaign.c`) lists at most 9000 per packet; the rest follow in
+  later packets. Reproduced and checked in the real exe under Wine with made-up
+  parties, not in a real game yet.
+- With nobody connected `mbGame::frameMove` runs in about 1% of frames, so a
+  missing heartbeat is no hang then; the watchdog stays quiet at 0 players.
 - The 0.1 s clamp in `mbCoreGame::frameMove` is on real dt before scaling:
   a stalled server loses campaign time, it never fast-forwards.
 

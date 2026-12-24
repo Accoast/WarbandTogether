@@ -40,7 +40,7 @@ sequenceDiagram
 | # | Step | File / binary | Line / VA | Symbol |
 |---|------|---------------|-----------|--------|
 | 1 | Queue the world snapshot on the joiner, all in resend mode 0 | campaign exe | 0x49DEF0 (called from 0x497413) | `mbnetNetworkServer::syncPlayer` |
-| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 316 | `sync_player_detour`, installed by `install_fast_join` |
+| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 387 | `sync_player_detour`, installed by `install_fast_join` |
 | 3 | Join handler; also loads the character if the identify came first | `module_coop_scripts.py` | 10289, 10374 | `multiplayer_campaign_player_joined` |
 | 4 | Steam account id into the module global, every frame | `src/asi/coop.c` | 298 | `publish_steam_acctid` |
 | 5 | Client identify, per frame | `module_simple_triggers.py` | 4676 | `coop_identify_send` (`module_coop_scripts.py` 19025) |

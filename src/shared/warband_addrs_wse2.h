@@ -650,6 +650,14 @@ static __inline int mm_encounter_side(void) {
    (see coop_flush_client_events in coop.c for the full rationale). */
 #define ADDR_NET_CLIENT_SEND   0x545540   /* mbnetNetworkClient::send(this) */
 #define ADDR_NET_CLIENT_THIS   0xAF77C0   /* mbnetNetworkClient (call-site literal) */
+#define ADDR_NET_MY_PLAYER_NO   0xA807AC   /* g_multiplayerData.m_myPlayerNo, -1 = not accepted yet */
+#define ADDR_CLIENT_SEND        0x545540   /* mbnetNetworkClient::send -- __thiscall(client*), once per frame after listen */
+#define CLIENT_SEND_PROLOGUE_SIZE  5       /* push ebp; mov ebp,esp; push ecx; push ebx */
+#define CLIENT_SEND_PROLOGUE_BYTES { 0x55, 0x8B, 0xEC, 0x51, 0x53 }
+#define NETPLAYER_SIZE_BYTES    0x348      /* mbnetPlayer; slot 0 = the server */
+#define NETPLAYER_OFF_READY     0x1B4      /* bool m_ready */
+#define NETPLAYER_OFF_UNCONFIRMED 0x258    /* m_unconfirmedReceivedPacketNos: begin, end */
+#define NETPLAYER_OFF_SEND_TIME 0x300      /* double m_packetSendTime */
 #define ADDR_NET_PLAYERS_VEC   0xA80810   /* *(void**) m_players.m_vec begin -> slot0 */
 
 /* mission_frameMove — per-frame gameType flip for coop local battles */
@@ -791,6 +799,11 @@ static __inline int mm_encounter_side(void) {
 #define CAMP_ADDR_NET_SERVER            0x935500  /* its this */
 #define CAMP_ADDR_NET_LOCK              0x9354CC  /* CRITICAL_SECTION held by the engine's send sweep */
 #define CAMP_ADDR_PACKET_NUMBER         0x8CF21C  /* +1 per server tick, not per packet */
+#define CAMP_ADDR_RECEIVE_CONFIRMED         0x499890  /* mbnetNetworkServer::receiveConfirmedPackets(player, numbers, count), ret 0xC */
+#define CAMP_RECEIVE_CONFIRMED_PROLOGUE_SIZE  6       /* push ebp; mov ebp,esp; sub esp,0x18 */
+#define CAMP_RECEIVE_CONFIRMED_PROLOGUE_BYTES { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x18 }
+#define CAMP_PACKETINFO_OFF_NUM_EVENTS  0x10      /* followed by the event numbers at 0x18 */
+#define CAMP_PACKETINFO_OFF_EVENTS      0x18
 #define CAMP_NETPLAYER_OFF_IP           0x54      /* IPv4, network byte order */
 #define CAMP_NETPLAYER_OFF_STATUS       0x0       /* 2 = connected */
 #define CAMP_NETPLAYER_OFF_ACKED        0x198     /* newest of our packets the client acked */

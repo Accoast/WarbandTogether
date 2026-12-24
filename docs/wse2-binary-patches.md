@@ -153,21 +153,15 @@ Details: `docs/flows/campaign-server-tick.md`, audit row 9.
 
 Details: `docs/flows/campaign-join.md`.
 
-### Ack Search Stops Early (not applied)
-
-**Status: tested in an emulator only, NOT applied.** The ack code 0x499890
-stops at the first queued event older than the one it looks for. After a lost
-packet, events that did arrive are never removed, and in resend mode 1 they are
-sent twice.
+### Confirmed Events in One Pass — Runtime
 
 | Field | Value |
 |-------|-------|
-| Address | 0x499975 |
-| Original | `7C 10` (`jl 0x499987`) |
-| Candidate | `90 90` (NOP) |
-| Effect | One lost packet: 1710 doubled events before, 0 after. A lost ack still doubles events, and what is sent again arrives late |
+| Hook | `receiveConfirmedPackets` 0x499890, prologue `55 8B EC 83 EC 18` |
+| Why | It removes confirmed events one by one and moves the rest of the queue each time: about 150 ms of server freeze per join with 4466 events. It also stops at the first older event (`jl` at 0x499975), so after a lost packet arrived events stay queued |
+| Effect | All confirmed events removed in one pass (`receive_confirmed_detour`), then the engine's own code runs with no events left to search for |
 
-Needed for a fast join over the network, not enough alone.
+Details: `docs/flows/campaign-join.md`.
 
 ---
 
@@ -182,6 +176,16 @@ WSE2 opcode 3415 sets `m_connectToServer` flag, but `mbInitialWindow::frameMove`
 | Original | `C6 05 0F 96 A8 00 00` (mov byte [0xA8960F], 0) |
 | Patched | `90 90 90 90 90 90 90` (NOP) |
 | Effect | `m_connectToServer` flag persists, auto-connect works |
+
+---
+
+## mb_warband_wse2.exe — Confirm at Once While Joining (Runtime, `warband_coop.asi`)
+
+| Field | Value |
+|-------|-------|
+| Hook | `mbnetNetworkClient::send` 0x545540, prologue `55 8B EC 51 53` |
+| Why | A client that is not `m_ready` yet sends only when it has an event of its own (gate at 0x545901), so the server waits for its confirmations |
+| Effect | With packets to confirm, `m_ready` is set for the duration of the send and `m_packetSendTime` zeroed, at most every 10 ms (`client_send_detour`). Nothing changes once the player is in |
 
 ---
 

@@ -39,7 +39,7 @@ sequenceDiagram
 | # | Step | File / binary | Line / VA | Symbol |
 |---|------|---------------|-----------|--------|
 | 1 | Queue the world snapshot on the joiner, all in resend mode 0 | campaign exe | 0x49DEF0 (called from 0x497413) | `mbnetNetworkServer::syncPlayer` |
-| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 415 | `sync_player_detour`, installed by `install_fast_join` |
+| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 492 | `sync_player_detour`, installed by `install_fast_join` |
 | 3 | Join handler; also loads the character if the identify came first | `module_coop_scripts.py` | 10289, 10374 | `multiplayer_campaign_player_joined` |
 | 4 | Steam account id into the module global, every frame | `src/asi/coop.c` | 298 | `publish_steam_acctid` |
 | 5 | Client identify, per frame | `module_simple_triggers.py` | 4676 | `coop_identify_send` (`module_coop_scripts.py` 19025) |
@@ -51,8 +51,12 @@ sequenceDiagram
 | 11 | Pick one packet's events: 10400 bits (1300 B) or 250 events, 19 header bits each | campaign exe | 0x4A6AC0 | `fillPacket`* |
 | 12 | Ack: remove the packet's events from the queue, front first | campaign exe | 0x499890 | -- |
 | 13 | Receive rule: take an event only if the packet it was first sent in is newer than the last one received | campaign exe | 0x497290 | reader 0x4971D0; client side assumed the same, not checked |
-| 14 | Local joiner: several packets in one frame | `src/coop_campaign.c` | 342 | `fj_burst`, calls `sendToPlayer` 0x499D30 |
+| 14 | Local joiner: several packets in one frame | `src/coop_campaign.c` | 419 | `fj_burst`, calls `sendToPlayer` 0x499D30 |
 | 15 | Read the client's acks: 30 at most per client packet | campaign exe | 0x496C53 | -- |
+| 16 | One-pass version of anchor 12 | `src/coop_campaign.c` | 322 | `receive_confirmed_detour`, installed by `install_confirmed_events` |
+| 17 | Client: build and send a packet, if due and if it has a reason to | client exe | 0x5455E0, gate at 0x545901 | `mbnetNetworkClient::sendToPlayer` |
+| 18 | Client: confirm at once while joining | `src/asi/coop.c` | 313 | `client_send_detour`, hook on 0x545540 `mbnetNetworkClient::send` |
+| 19 | Client: hold back packets until the server's backlog is through | client exe | 0x53F3A7 | `mbnetNetworkClient::receivePacket`, `m_stalledPackets` |
 
 ## State & events
 
@@ -130,27 +134,35 @@ the exe's own `sendToPlayer` and ack code: 460 ms before, 80 ms now, 43
 packets both times, nothing missing or doubled. In the real server process the
 plugin's own loop sent the same queue in two rounds, 24 + 19 packets.
 
-The server exe reads up to 1000 datagrams per frame and keeps 100 per player.
-The client is assumed to do the same; its exe was not looked at.
+Both exes read up to 1000 datagrams per frame and keep 100 per player.
 
-**What limits it now is the client's reply time**, because 43 packets need two
-rounds of 24. Same emulation, other ack delays:
+### Where the 300 to 400 ms went
 
-| Ack after | World data confirmed after |
-|-----------|----------------------------|
-| 15 ms | 50 ms |
-| 30 ms | 80 ms |
-| 50 ms | 120 ms |
-| 70 ms | 160 ms |
+Host log of a join with the burst (4466 events, about 75 packets, 372 ms on the
+client): the next batch left 172, 125 and 31 ms after the one before. Two causes,
+found with the client exe and its PDB, 2026-12-24:
 
-The server adds no wait: it empties its packet queue every frame (send sweep
-0x499B80, flush 0x484630). The rest of the 300 to 400 ms has not been split up:
-it also holds the identify, the character load and its way back.
+1. **The server froze on every confirmation.** `receiveConfirmedPackets`
+   (anchor 12) takes events out of the queue one by one and moves the rest of
+   it down each time, 0x228 bytes per event. Timed in the real exe under Wine
+   with 4466 made-up events: 80, 48 and 20 ms for the first three batches. That
+   hits every join, network ones too, and every player on the server. Anchor 16
+   does it in one pass: 0.3, 0.2 and 0.1 ms.
+2. **The client has no reason to answer while it joins.** Until its own
+   `m_ready` is set it sends only when it has an event of its own; packets to
+   confirm do not count (anchor 17). It learns `m_ready` from the snapshot,
+   and it applies the snapshot only when the last packet of the backlog is there
+   (anchor 19). Otherwise it answers every 33 ms. Anchor 18 opens the gate for
+   the send and drops the wait, 10 ms apart at least.
 
-**Packet loss** is what keeps this off the network. The ack code (anchor 12)
-stops at the first event older than the one it looks for (`jl` at 0x499975).
-Emulated, one lost packet doubled 1710 events; with that jump removed, 0, and
-only the lost packet was sent again, late. A lost ACK still doubled 2160.
+Neither fix is measured in game yet.
+
+**Packet loss.** The stock removal stops at the first event older than the one
+it looks for (`jl` at 0x499975). After a lost packet, events that did arrive
+stay in the queue; in mode 1 they are sent twice (emulated: 1710 of them).
+Anchor 16 removes them wherever they are: in the real exe only the lost packet's
+events are sent again. They arrive late, after newer ones. A lost confirmation
+is repeated by the client in its next packet, 30 packet numbers at most.
 
 ## Invariants
 
@@ -186,16 +198,15 @@ None.
 
 ## Open questions
 
-- What the 300 to 400 ms are made of. `[fastjoin]` lines in
-  `warband_coop_host.log` time every burst. How often the client sends its acks
-  is not visible in the server exe; it needs the client exe.
+- Anchors 16 and 18 in game: the join time, and a join over the network, which
+  still moves one packet per round trip (row 2) but with faster answers.
 - Changed map rows (party positions) are not part of the burst. They go out
   after the events, one packet per send period.
-- Fast snapshot for network joiners: the 0x499975 change covers lost packets,
-  not lost acks or late events. Full fix: send a serial with each event and let
-  `warband_coop.asi` drop repeats and restore the order. Parked: the client
-  exe's event reader has not been looked at, and every player needs the same
-  ASI version.
+- Fast snapshot for network joiners (mode 1 for them). Doubled events after a
+  lost packet are solved by anchor 16. Open: events of a lost packet arrive after
+  newer ones. The client holds the whole backlog back (anchor 19), so
+  `warband_coop.asi` could sort it before it is applied; needs the same ASI
+  version on every player.
 - The fallback of anchor 8 is commented as about 5 s. Its poller runs every
   0.5 campaign hours, 2 s (`campaign-server-tick.md` audit row 6), so 10
   passes should be about 20 s. Not measured.

@@ -71,7 +71,7 @@ sequenceDiagram
 | 18 | Frame cap (D4) | `deploy/configs/server_config.ini` | `iMaxFrameRate=100` | |
 | 19 | Debug reveal plumbing: `COOP_DEBUG_REVEAL` env -> `coop server cfg campaign.wsedict{debug reveal}` -> `$g_coop_debug_reveal` (spaces on disk: the module's `@coop_server_cfg_campaign` / `@debug_reveal` lose their underscores at quick-string load) | `deploy/scripts/coop_launch_all_debug.bat`, `src/coop_campaign.c` (env read 282–284, call 312), `src/coop_config.c`, `module_coop_scripts.py` | `coop_config.c` 55 / 18270 | `wsedict_set_int(d, "debug reveal", ...)` / `coop_apply_server_cfg` |
 | 20 | List a client's changed map rows; stack array of 10000 | campaign exe | 0x49A330 (called at 0x49A07C) | called from `sendToPlayer` |
-| 21 | Guard for anchor 20 | `src/coop_campaign.c` | 233 | `send_replication_detour`, installed by `install_row_guard` |
+| 21 | Guard for anchor 20 | `src/coop_campaign.c` | 234 | `send_replication_detour`, installed by `install_row_guard` |
 | 22 | Hang watchdog, heartbeat from `coop_on_frame` | `src/shared/crash_report.c` | `watchdog_thread` | `crash_heartbeat`, `crash_set_player_count` |
 
 ## State & events

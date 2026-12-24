@@ -301,6 +301,36 @@ static void publish_steam_acctid(void) {
                        acctid_global_value(steam_tunnel_local_acctid()));
 }
 
+/* While joining, the engine sends only when it has a message of its own, and
+   confirming the server's packets is none: the server sits waiting. m_ready
+   opens that gate; it is set for the send alone. With packets to confirm it
+   sends in this frame instead of waiting for its 33 ms period. */
+#define JOIN_CONFIRM_MS 10
+typedef void (__fastcall *client_send_fn)(void *client, void *edx);
+static DWORD g_cs_trampoline = 0;
+static BYTE  g_cs_saved[CLIENT_SEND_PROLOGUE_SIZE];
+
+static void __fastcall client_send_detour(void *client, void *edx) {
+    static DWORD last = 0;
+    char *players = *(char **)ADDR_NET_PLAYERS_VEC;
+    int me = *(int *)ADDR_NET_MY_PLAYER_NO;
+    unsigned char *ready = NULL;
+    DWORD now = GetTickCount();
+
+    if (players && me > 0) {
+        unsigned char *r = (unsigned char *)players + me * NETPLAYER_SIZE_BYTES + NETPLAYER_OFF_READY;
+        int **unconfirmed = (int **)(players + NETPLAYER_OFF_UNCONFIRMED);
+        if (!*r && unconfirmed[0] != unconfirmed[1] && now - last >= JOIN_CONFIRM_MS) {
+            ready  = r;
+            *ready = 1;
+            *(double *)(players + NETPLAYER_OFF_SEND_TIME) = 0.0;
+            last = now;
+        }
+    }
+    ((client_send_fn)g_cs_trampoline)(client, edx);
+    if (ready) *ready = 0;
+}
+
 static void __cdecl app_framemove_pre(void) {
     const int *begin = *(const int **)ADDR_OPEN_WINDOWS_BEGIN;
     const int *end   = *(const int **)ADDR_OPEN_WINDOWS_END;
@@ -720,6 +750,14 @@ BOOL APIENTRY DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
         hook_install(ADDR_FRAMEMOVE, autojoin_framemove_detour,
                      FRAMEMOVE_PROLOGUE_SIZE, g_aj_saved, &g_aj_trampoline);
         coop_log("app frameMove hooked at 0x%X (auto-join driver, acctid)\n", ADDR_FRAMEMOVE);
+
+        {
+            static const BYTE prologue[] = CLIENT_SEND_PROLOGUE_BYTES;
+            if (hook_install_verified(ADDR_CLIENT_SEND, client_send_detour,
+                                      CLIENT_SEND_PROLOGUE_SIZE, prologue,
+                                      g_cs_saved, &g_cs_trampoline))
+                coop_log("[join] confirming packets at once while joining\n");
+        }
 
         /* Patch addExperienceToTroop to allow negative XP (Fix H).
            Engine clamps xp_amount < 0 to 0 at 0x4B84A9 (8 bytes:

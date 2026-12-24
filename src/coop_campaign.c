@@ -4,6 +4,7 @@
 #include <winsock2.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdlib.h>
 
 #include "warband_addrs_wse2.h"
 #include "hook.h"
@@ -278,6 +279,81 @@ static void install_row_guard(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Confirmed events: removed in one pass                             */
+/*                                                                    */
+/*  The engine removes a packet's events from the player's queue one  */
+/*  by one and moves the whole rest of the queue down each time. A    */
+/*  joiner has thousands queued, so every confirmation froze the      */
+/*  server for tens of ms. It also gives up at the first older event, */
+/*  so after a lost packet nothing behind it was removed, and arrived */
+/*  events went out again. Here all of them go in one pass; the       */
+/*  engine then finds none left and does the rest of its work.        */
+/* ------------------------------------------------------------------ */
+
+#define CE_MAX_IDS  8192        /* 30 packets of 250 events */
+
+typedef void (__fastcall *receive_confirmed_fn)(void *server, void *edx, char *player,
+                                                const unsigned *numbers, int count);
+static DWORD g_ce_trampoline = 0;
+static BYTE  g_ce_saved[CAMP_RECEIVE_CONFIRMED_PROLOGUE_SIZE];
+
+static int ce_compare(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* Sorts ids and takes the events with these numbers out of the queue. */
+static void ce_remove_events(char *player, int *ids, int n) {
+    char *first = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS);
+    char **last = (char **)(player + CAMP_NETPLAYER_OFF_EVENTS + 4);
+    char *ev, *out = first;
+    int i;
+
+    for (i = 1; i < n && ids[i - 1] < ids[i]; i++) {}
+    if (i < n) qsort(ids, n, sizeof(ids[0]), ce_compare);
+    for (ev = first; ev < *last; ev += CAMP_NETEVENT_SIZE) {
+        if (bsearch(ev, ids, n, sizeof(ids[0]), ce_compare)) continue;
+        if (out != ev) memcpy(out, ev, CAMP_NETEVENT_SIZE);
+        out += CAMP_NETEVENT_SIZE;
+    }
+    *last = out;
+}
+
+static void __fastcall receive_confirmed_detour(void *server, void *edx, char *player,
+                                                const unsigned *numbers, int count) {
+    static int ids[CE_MAX_IDS];
+    char **info = *(char ***)(player + CAMP_NETPLAYER_OFF_INFLIGHT);
+    char **last = *(char ***)(player + CAMP_NETPLAYER_OFF_INFLIGHT + 4);
+    int i = 0, n = 0;
+
+    /* Both lists rise. Same walk as the engine's. */
+    while (info < last && i < count) {
+        unsigned packet = *(unsigned *)*info;
+        if (numbers[i] < packet) { i++; continue; }
+        if (numbers[i] == packet) {
+            int *num = (int *)(*info + CAMP_PACKETINFO_OFF_NUM_EVENTS);
+            if (*num > 0 && n + *num <= CE_MAX_IDS) {
+                memcpy(ids + n, *info + CAMP_PACKETINFO_OFF_EVENTS, *num * sizeof(ids[0]));
+                n += *num;
+                *num = 0;       /* leaves the engine nothing to search for */
+            }
+            i++;
+        }
+        info++;
+    }
+    if (n) ce_remove_events(player, ids, n);
+    ((receive_confirmed_fn)g_ce_trampoline)(server, edx, player, numbers, count);
+}
+
+static void install_confirmed_events(void) {
+    static const BYTE prologue[] = CAMP_RECEIVE_CONFIRMED_PROLOGUE_BYTES;
+    if (hook_install_verified(REBASE(CAMP_ADDR_RECEIVE_CONFIRMED), receive_confirmed_detour,
+                              CAMP_RECEIVE_CONFIRMED_PROLOGUE_SIZE, prologue,
+                              g_ce_saved, &g_ce_trampoline))
+        coop_log("[confirm] one-pass removal of confirmed events on\n");
+}
+
+/* ------------------------------------------------------------------ */
 /*  Fast join for a joiner on this PC                                 */
 /*                                                                    */
 /*  The engine repeats an event in every packet until it is acked, so */
@@ -295,7 +371,8 @@ static void install_row_guard(void) {
 #define FJ_MAX_PLAYERS   250
 #define FJ_MAX_UNACKED   24      /* packets; one client packet confirms 30 at most, any more would be sent twice */
 #define FJ_TRICKLE_MS    500     /* packet rate while over that limit */
-#define FJ_QUIET_MS      2000    /* queue empty this long = join is through */
+#define FJ_QUIET_MS      300     /* queue empty this long = join is through */
+#define FJ_TAIL_MS       1000    /* at most this long after the world data; the rest is normal play */
 #define FJ_LIMIT_MS      10000
 #define FJ_TRACE_MS      250
 /* $g_coop_fj_state, read by the module's join report. */
@@ -467,6 +544,10 @@ static void fj_on_frame(void) {
                  *(int *)(player + CAMP_NETPLAYER_OFF_UPLOAD));
     }
     if (now - g_fj.last_busy >= FJ_QUIET_MS) { fj_stop(player, "through"); return; }
+    if (g_fj.snapshot_ms >= 0 && (int)(now - g_fj.start) - g_fj.snapshot_ms >= FJ_TAIL_MS) {
+        fj_stop(player, "through");
+        return;
+    }
     if (now - g_fj.start >= FJ_LIMIT_MS)     { fj_stop(player, "time limit"); return; }
     /* A client that hitches must not be flooded: lost packets double events.
        With an empty queue the engine paces itself again, but a hold must not
@@ -820,6 +901,7 @@ void campaign_init_from_ini(const char *dll_dir) {
         install_patches();
         install_fast_join();
         install_row_guard();
+        install_confirmed_events();
         crash_set_player_count((const volatile LONG *)REBASE(CAMP_ADDR_NUM_NET_PLAYERS));
         start_ipc_thread();
     }

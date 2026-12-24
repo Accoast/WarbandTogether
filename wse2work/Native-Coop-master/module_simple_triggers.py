@@ -157,6 +157,11 @@ simple_triggers = [
       # "$name" lines the DLL's resolver cannot match (index -1, writes
       # silently dropped). The DLL republishes both continuously.
       (assign, "$g_coop_battle_slots_online", 0),
+      (assign, "$g_coop_fj_state", 0),
+      (assign, "$g_coop_fj_player", 0),
+      (assign, "$g_coop_fj_events", 0),
+      (assign, "$g_coop_fj_first_ms", 0),
+      (assign, "$g_coop_fj_all_ms", 0),
       (assign, "$coop_battle_slot", 0),
       (call_script, "script_coop_server_session_reset"),
     (try_end),
@@ -4671,6 +4676,36 @@ simple_triggers = [
       (player_get_party_id, ":my_party", ":my_player"),
       (gt, ":my_party", 0),
       (assign, "$g_coop_join_t_party", ":now"),
+   ]),
+
+  # Client: frames and the longest pause between two of them, from the first
+  # map frame until the character is there (debug launcher shows it).
+  (0,
+   [
+      (eq, "$g_coop_join_ready", 0),
+      (neg|multiplayer_is_server),
+      (multiplayer_is_campaign),
+      (store_application_time, ":now"),
+      (try_begin),
+          (gt, "$g_coop_join_last_frame", 0),
+          (store_sub, ":gap", ":now", "$g_coop_join_last_frame"),
+          (gt, ":gap", "$g_coop_join_gap"),
+          (assign, "$g_coop_join_gap", ":gap"),
+          (assign, "$g_coop_join_gap_at", "$g_coop_join_last_frame"),
+      (try_end),
+      (assign, "$g_coop_join_last_frame", ":now"),
+      (val_add, "$g_coop_join_frames", 1),
+   ]),
+
+  # Server: the plugin says a local join is through.
+  (0,
+   [
+      (eq, "$g_coop_fj_state", coop_fj_state_done),
+      (multiplayer_is_server),
+      (multiplayer_is_campaign),
+      (assign, "$g_coop_fj_state", coop_fj_state_on),
+      (call_script, "script_coop_join_report_value", "$g_coop_fj_player", coop_join_step_fj_first, "$g_coop_fj_first_ms"),
+      (call_script, "script_coop_join_report_value", "$g_coop_fj_player", coop_join_step_fj_all, "$g_coop_fj_all_ms"),
    ]),
 
   # Client identify: every frame, not only in the 0.5 poller below. Its

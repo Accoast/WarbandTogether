@@ -7,7 +7,7 @@
 extern void coop_log(const char *fmt, ...);
 
 void coop_gvars_resolve(const char *variables_path, coop_gvars *out) {
-    enum { N_FIXED = 8, N_ALL = N_FIXED + 2 * IPC_MAX_BATTLE_SLOTS };
+    enum { N_FIXED = 13, N_ALL = N_FIXED + 2 * IPC_MAX_BATTLE_SLOTS };
     char slot_names[2 * IPC_MAX_BATTLE_SLOTS][40];
     const char *names[N_ALL];
     int *dest[N_ALL];
@@ -22,6 +22,11 @@ void coop_gvars_resolve(const char *variables_path, coop_gvars *out) {
     names[n] = "g_coop_set_xp_go";           dest[n] = &out->set_xp_go;        n++;
     names[n] = "g_coop_set_xp_troop";        dest[n] = &out->set_xp_troop;     n++;
     names[n] = "g_coop_set_xp_value";        dest[n] = &out->set_xp_value;     n++;
+    names[n] = "g_coop_fj_state";            dest[n] = &out->fj_state;         n++;
+    names[n] = "g_coop_fj_player";           dest[n] = &out->fj_player;        n++;
+    names[n] = "g_coop_fj_events";           dest[n] = &out->fj_events;        n++;
+    names[n] = "g_coop_fj_first_ms";         dest[n] = &out->fj_first_ms;      n++;
+    names[n] = "g_coop_fj_all_ms";           dest[n] = &out->fj_all_ms;        n++;
     for (i = 0; i < IPC_MAX_BATTLE_SLOTS; i++) {
         _snprintf(slot_names[2*i], sizeof(slot_names[0]),
                   "g_coop_battle_ended_%d", i);

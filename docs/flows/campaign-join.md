@@ -69,6 +69,12 @@ sequenceDiagram
 
 ## Why a join takes seconds
 
+**Open again, 2026-12-24:** with the plugin replaced by the version that
+sends without waiting, the join still took 2.6 s on the same PC. Either that
+plugin was not in effect, or the resend mode is not what limits a local join.
+The rules below are read from the exe; that they cause the 2.6 s is not
+proven. The debug launcher now shows both sides' times on screen.
+
 `syncPlayer` queues one event per player, per party and per **troop stack of
 every party**. All that module scripts send to the joiner waits behind them.
 How fast the queue empties depends on each event's resend mode:
@@ -90,7 +96,8 @@ tell them apart.
 2.8 s from the first map frame to the first server message. No real change
 with `SendRateHz=62` + `BacklogPeriodMs=16`.
 
-**Emulated** (the exe's own code of anchors 11 and 12, 4500 made-up events of
+**Emulated, not a prediction** (event count, event size and ack delay are
+assumed; the exe's own code of anchors 11 and 12, 4500 made-up events of
 95 bits):
 
 | Mode | Send period | Ack after 45 ms | Ack after 60 ms |

@@ -2064,6 +2064,15 @@ slot_player_coop_early_ident = 75
 coop_join_step_added     = 0
 coop_join_step_identify  = 1
 coop_join_step_sent      = 2
+# FastLocalJoin report, value = $g_coop_fj_state / _events / _first_ms / _all_ms.
+coop_join_step_fj_state  = 3
+coop_join_step_fj_events = 4
+coop_join_step_fj_first  = 5
+coop_join_step_fj_all    = 6
+# $g_coop_fj_state, plugin-written: 0 = this plugin has no fast join.
+coop_fj_state_stock = 1
+coop_fj_state_on    = 2
+coop_fj_state_done  = 3
 # slot_player_coop_in_local_encounter value while captive (debug teleport gate).
 coop_busy_captive = 3
 coop_captive_kind_wilderness = 1

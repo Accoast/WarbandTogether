@@ -226,6 +226,10 @@ static void stop_ipc_thread(void) {
 #define FJ_QUIET_MS      2000    /* queue empty this long = join is through */
 #define FJ_LIMIT_MS      10000
 #define FJ_TRACE_MS      250
+/* $g_coop_fj_state, read by the module's join report. */
+#define FJ_STATE_STOCK   1
+#define FJ_STATE_ON      2
+#define FJ_STATE_DONE    3
 #define FJ_HOLD          1e18    /* next-send time that never comes */
 
 typedef void (__fastcall *sync_player_fn)(void *mgr, void *edx, int player_no);
@@ -235,6 +239,7 @@ static BYTE  g_sync_saved[CAMP_SYNC_PLAYER_PROLOGUE_SIZE];
 /* Main thread only: syncPlayer and the frame hook both run there. */
 static struct {
     int   player_no;            /* 0 = nobody; one local joiner at a time */
+    int   events;               /* in the world snapshot */
     DWORD start, last_busy, last_trace, last_sent;
     int   snapshot_ms;          /* -1 until the queue was empty once */
 } g_fj;
@@ -265,10 +270,19 @@ static int fj_unacked(const char *player) {
     return n;
 }
 
+static void fj_report_on(void) {
+    modglobals_set(g_gv.fj_events, g_fj.events);
+    modglobals_set(g_gv.fj_state, FJ_STATE_ON);
+}
+
 static void fj_stop(char *player, const char *why) {
     *(double *)(player + CAMP_NETPLAYER_OFF_NEXT_SEND) = 0.0;
     coop_log("[fastjoin] player %d done (%s): queue first empty after %d ms, last event confirmed after %d ms\n",
              g_fj.player_no, why, g_fj.snapshot_ms, (int)(g_fj.last_busy - g_fj.start));
+    modglobals_set(g_gv.fj_player, g_fj.player_no);
+    modglobals_set(g_gv.fj_first_ms, g_fj.snapshot_ms);
+    modglobals_set(g_gv.fj_all_ms, (int)(g_fj.last_busy - g_fj.start));
+    modglobals_set(g_gv.fj_state, FJ_STATE_DONE);
     g_fj.player_no = 0;
 }
 
@@ -284,12 +298,15 @@ static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
     if (ip[0] != 127 || player_no <= 0 || player_no >= FJ_MAX_PLAYERS) {
         coop_log("[fastjoin] player %d from %d.%d.%d.%d: stock join\n",
                  player_no, ip[0], ip[1], ip[2], ip[3]);
+        modglobals_set(g_gv.fj_state, FJ_STATE_STOCK);
         return;
     }
     n = fj_send_once(player);
     g_fj.player_no = player_no;
     g_fj.start = g_fj.last_busy = g_fj.last_trace = g_fj.last_sent = GetTickCount();
     g_fj.snapshot_ms = -1;
+    g_fj.events = n;
+    fj_report_on();
     coop_log("[fastjoin] player %d from this PC: %d events of world data\n", player_no, n);
 }
 
@@ -306,6 +323,8 @@ static void fj_on_frame(void) {
         g_fj.player_no = 0;
         return;
     }
+    /* The module zeroes its globals on the server's first tick. */
+    if (modglobals_get_int(g_gv.fj_state, FJ_STATE_ON) == 0) fj_report_on();
     now     = GetTickCount();
     queued  = fj_send_once(player);
     unacked = fj_unacked(player);

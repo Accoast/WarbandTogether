@@ -18,12 +18,17 @@ typedef struct coop_gvars {
     int set_xp_go;        /* $g_coop_set_xp_go/_troop/_value: queued XP write */
     int set_xp_troop;
     int set_xp_value;
+    int fj_state;         /* $g_coop_fj_state/_player/_events/_first_ms/_all_ms: FastLocalJoin report */
+    int fj_player;
+    int fj_events;
+    int fj_first_ms;
+    int fj_all_ms;
     ipc_slot_gvars ipc;   /* $g_coop_battle_slots_online, _ended_<s>, _in_progress_<s> */
 } coop_gvars;
 
 /* Every field -1 (unresolved). */
 #define COOP_GVARS_UNRESOLVED \
-    { -1, -1, -1, -1, -1, -1, -1, { -1, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } } }
+    { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, { -1, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } } }
 
 void coop_gvars_resolve(const char *variables_path, coop_gvars *out);
 

@@ -197,17 +197,57 @@ Single player has no join; "native" here is the stock engine.
 
 None.
 
+## Plan: fast snapshot for network joiners
+
+Not built. Written down 2026-12-24 with both exes at hand.
+
+**Goal.** Today a network joiner gets one packet per round trip: about 75 for a
+100 KB world, 7.5 s of waiting at 100 ms ping. With 24 packets per round trip it
+is 4 rounds.
+
+**What stands in the way.** Packets get lost. The events of a lost packet are sent
+again later and reach the client after newer ones: troops for a party that was
+not spawned yet.
+
+**What helps.**
+
+- The client applies nothing until the first packet without the backlog marker
+  arrives (anchor 19). Until then `m_stalledPackets` is a list sorted by packet
+  number, each with its own "highest received before" value
+  (`m_stalledHighestReceivedPacketNos`).
+- Every event on the wire carries how many packets ago it was first sent
+  (server 0x4A4AB0, client `receiveEvent` 0x53F690). No format change needed.
+- Event lengths are not on the wire, so the client can move whole packets, not
+  single events.
+
+**Steps.**
+
+1. Server: mode 1 and `fj_burst` for network joiners too. Start with a few packets
+   per round, grow while nothing is lost, shrink on loss. Keep `FJ_MAX_UNACKED`.
+2. Server: send a lost packet's events again in a packet of their own and keep
+   their first packet number. Stock mode 1 stamps a new one (0x4A6D63).
+3. Server: keep the last packet, the one without the backlog marker, back until
+   all others are confirmed. After it nothing can be put in order any more.
+4. Client ASI, hook on `receivePacket` 0x53F1B0: a packet of old events goes to the
+   place of its first number, with that number minus one as "highest received
+   before". The stock rule would drop its events.
+5. Only for clients that have step 4. The client says so in its identify, which
+   arrives a round trip after the snapshot starts; until then the join is stock.
+   Old clients stay stock.
+6. The Steam tunnel comes last. Its joiners look like 127.0.0.1
+   (`steam-tunnel.md`) and its packet budget is smaller.
+
+**Test before a real join:** both exes' own code in an emulator with 50 to 200 ms
+ping, 0 to 5 % loss and lost confirmations. The order and number of applied events
+must equal the queue's. Then one join over the internet.
+
 ## Open questions
 
 - Anchors 16 and 18 on a join over the network, not tested yet: it
   still moves one packet per round trip (row 2) but with faster answers.
 - Changed map rows (party positions) are not part of the burst. They go out
   after the events, one packet per send period.
-- Fast snapshot for network joiners (mode 1 for them). Doubled events after a
-  lost packet are solved by anchor 16. Open: events of a lost packet arrive after
-  newer ones. The client holds the whole backlog back (anchor 19), so
-  `warband_coop.asi` could sort it before it is applied; needs the same ASI
-  version on every player.
+- Fast snapshot for network joiners: see the plan above.
 - The fallback of anchor 8 is commented as about 5 s. Its poller runs every
   0.5 campaign hours, 2 s (`campaign-server-tick.md` audit row 6), so 10
   passes should be about 20 s. Not measured.

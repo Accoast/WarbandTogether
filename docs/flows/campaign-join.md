@@ -1,0 +1,146 @@
+# Flow: Campaign Join (identify, world snapshot, character load)
+
+**Status:** DRAFT. Identify (row 1) runtime-verified 2026-12-24; the fast
+snapshot (row 3) is implemented but not runtime-tested
+**Validated against commit:** `faster-join` `8b8299f` + the join patches of
+2026-12-24. Engine VAs from RE 2026-12-24 against the deployed 1145 campaign
+exe, without the workbench project; function names marked * are ours.
+
+## Scope
+
+From the client's first campaign map frame until its character has arrived.
+Starts with `syncPlayer` on the server, right after the client reports it is
+ready. Ends when the "sent last" join step reaches the client. Battle server
+joins are in `battle-pipeline.md`.
+
+Module paths relative to `wse2work/Native-Coop-master/`. Engine addresses are
+preferred-base VAs of `mb_warband_wse2_dedicated_campaign.exe`.
+
+## Sequence diagram
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as ASI (client)
+    participant CS as Campaign Server
+    CS->>CS: syncPlayer: queue the whole world as events for this player
+    CS->>CS: multiplayer_campaign_player_joined: party, slots, "added" step
+    CS-->>C: world snapshot starts (seconds in resend mode 0)
+    C->>C: first map frame
+    A->>C: $g_coop_my_steam_acctid, every frame (-1 = no Steam)
+    C->>CS: ch49 identify (8), first frame that has the id
+    note over CS: join handler not run yet?<br/>keep it in slot_player_coop_early_ident
+    CS->>CS: coop_player_hydrate: enable party, load character
+    CS-->>C: queued BEHIND the snapshot: "added" step, character,<br/>inventory, own position, "sent last" step
+```
+
+## Code anchors
+
+| # | Step | File / binary | Line / VA | Symbol |
+|---|------|---------------|-----------|--------|
+| 1 | Queue the world snapshot on the joiner, all in resend mode 0 | campaign exe | 0x49DEF0 (called from 0x497413) | `mbnetNetworkServer::syncPlayer` |
+| 2 | Local joiner: switch the queued events to resend mode 1 | `src/coop_campaign.c` | 436 | `sync_player_detour`, installed by `install_fast_join` |
+| 3 | Join handler; also loads the character if the identify came first | `module_coop_scripts.py` | 10289, 10374 | `multiplayer_campaign_player_joined` |
+| 4 | Steam account id into the module global, every frame | `src/asi/coop.c` | 298 | `publish_steam_acctid` |
+| 5 | Client identify, per frame | `module_simple_triggers.py` | 4676 | `coop_identify_send` (`module_coop_scripts.py` 19025) |
+| 6 | Backup identify in the 0.5 h poller (2 s); without the ASI after 10 passes | `module_simple_triggers.py` | 4699 | `$g_coop_identify_ticks` |
+| 7 | Server identify arm | `module_coop_scripts.py` | 16733 | ch49 ev 8 |
+| 8 | Server fallback without any identify: 10 passes of the same poller | `module_simple_triggers.py` | 4753 | `slot_player_join_time` |
+| 9 | Load or create the character | `module_coop_scripts.py` | 10011 | `coop_player_hydrate` |
+| 10 | `[JOIN]` messages, debug launcher only | `module_coop_scripts.py` | 10220, 10243, 10279 | `coop_join_report`, `coop_client_recv_join_step`, `coop_join_ms_since_added` |
+| 11 | Pick one packet's events: 10400 bits (1300 B) or 250 events, 19 header bits each | campaign exe | 0x4A6AC0 | `fillPacket`* |
+| 12 | Ack: remove the packet's events from the queue, front first | campaign exe | 0x499890 | -- |
+| 13 | Receive rule: take an event only if the packet it was first sent in is newer than the last one received | campaign exe | 0x497290 | reader 0x4971D0; client side assumed the same, not checked |
+
+## State & events
+
+- **Event queue:** `mbnetPlayer+0x21C`, a vector of 0x228-byte events:
+  `+0x000` serial (server only, never sent), `+0x204` payload bits, `+0x20C`
+  packet first sent in, `+0x210` packet last sent in, `+0x214` resend mode.
+  `mbnetPlayer+0x198` = newest packet the client acked, `+0x54` = its IPv4.
+- **Globals (client, wiped on every connect):** `$g_coop_my_steam_acctid`
+  (ASI-written), `$g_coop_identify_sent`, `$g_coop_identify_ticks`,
+  `$g_coop_join_t_*` and `$g_coop_join_fast` (timing, debug only).
+- **Slots:** `slot_player_coop_early_ident` (75, account id + 1),
+  `slot_player_coop_join_ms` (74), `slot_player_join_time`.
+- **Network events:** ch49 8 `identify`; ch125 70 `join_step` (debug launcher).
+- **Ini:** `[NetTuning] FastLocalJoin` (default 1, 0 = stock); `SendRateHz`
+  and `BacklogPeriodMs` set the packet rate.
+
+## Why a join takes seconds
+
+`syncPlayer` queues one event per player, per party and per **troop stack of
+every party**. All that module scripts send to the joiner waits behind them.
+How fast the queue empties depends on each event's resend mode:
+
+| Mode | Rule (anchor 11) | Speed | On packet loss |
+|------|------------------|-------|----------------|
+| 0, default | In every packet until acked | One packet per **round trip** | Nothing lost, doubled or reordered |
+| 1 | Once; again only when a packet at least as new as its last one was acked | One packet per **send period** | Events can arrive twice and out of order |
+
+In mode 0 the packets sent while an ack is under way repeat the same events,
+so a higher send rate barely helps. In mode 1 it sets the pace.
+
+Mode 1 doubles events because acks remove events front first (anchor 12):
+while a lost packet's events sit at the front, acks for later packets remove
+nothing. All of them go out again as new, and the receiver has no serial to
+tell them apart.
+
+**Measured** (client and server on one PC, debug launcher, 2026-12-24): 2.6 to
+2.8 s from the first map frame to the first server message. No real change
+with `SendRateHz=62` + `BacklogPeriodMs=16`.
+
+**Emulated** (the exe's own code of anchors 11 and 12, 4500 made-up events of
+95 bits):
+
+| Mode | Send period | Ack after 45 ms | Ack after 60 ms |
+|------|-------------|-----------------|-----------------|
+| 0 | 33 ms | 3.3 s | 3.3 s |
+| 0 | 16 ms | 2.4 s | 3.2 s |
+| 1 | 33 ms | 1.7 s | 1.7 s |
+| 1 | 16 ms | 0.8 s | 0.8 s |
+
+In the last case one lost packet doubled 364 events, one lost ack 455.
+
+## Invariants
+
+- Resend mode 1 only for joiners on this PC (127.x.x.x), and not with
+  `SteamHost=1`: tunnel joiners look like loopback too (anchor 2).
+- Never gate a client's join step on something the server sends at join, the
+  own party id included: it arrives behind the snapshot (anchor 5).
+- An identify that comes before the join handler is kept, not dropped
+  (anchors 3, 7). Hydrating then would run without a party.
+- The character is loaded once per connection: `coop_player_hydrate` returns
+  unless `slot_player_coop_char_state` is 0.
+
+## Audit: ours vs. native
+
+Single player has no join; "native" here is the stock engine.
+
+| # | Behavior | Ours (anchor) | Native ground truth (evidence) | Verdict |
+|---|----------|---------------|--------------------------------|---------|
+| 1 | Server learns who the player is | First map frame with the id (5) | No native counterpart. Before: waited for the own party id, so always fell back to the 2 s poller (334 and 1802 ms seen); now 26 ms | OK, runtime-verified 2026-12-24 |
+| 2 | Snapshot to network joiners | Stock | Mode 0, one packet per round trip (1, 11-13) | OK (stock, slow; see Open questions) |
+| 3 | Snapshot to a joiner on this PC | Mode 1 (2) | Same as row 2 | UNKNOWN until tested in game |
+
+## Fix list
+
+None. Row 3 waits for its runtime test.
+
+## Open questions
+
+- Row 3 in game: the real join time, and that no troop stack is doubled.
+- Fast snapshot for network joiners: send a serial with each event and let
+  `warband_coop.asi` drop repeats and restore the order. Parked: the client
+  exe's event reader has not been looked at, and every player needs the same
+  ASI version.
+- The fallback of anchor 8 is commented as about 5 s. Its poller runs every
+  0.5 campaign hours, 2 s (`campaign-server-tick.md` audit row 6), so 10
+  passes should be about 20 s. Not measured.
+
+## Related docs
+
+- `campaign-server-tick.md`: send pacing, `BacklogPeriodMs`, trigger clock
+- `battle-pipeline.md`: battle server join, results applied at hydration
+- `steam-tunnel.md`: why tunnel joiners look like loopback
+- `party-screen-sync.md`: rosters arrive with the join snapshot

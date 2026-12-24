@@ -149,6 +149,8 @@ sequenceDiagram
 
 ## Related docs
 
+- `campaign-join.md` (why the join event burst takes seconds to drain,
+  `FastLocalJoin`)
 - `steam-tunnel.md` (nettune's other knobs, `PacketMaxSize` rationale)
 - `party-screen-sync.md` (roster reaches clients via the join spawn burst)
 - Workbench documents: `patches/WarbandDedicated/findings.md` ("Campaign

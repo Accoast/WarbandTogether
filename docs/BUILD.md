@@ -262,6 +262,7 @@ AimdStep=8000          ; recovery step (stock 1000)
 PacketMaxSize=1200     ; stock 1350 — 1200 fits Steam's measured budget
 SendRateHz=30          ; 30 (stock) or 62
 BacklogPeriodMs=33     ; send-period ceiling while a player has a backlog (stock 100 = 10 Hz)
+FastLocalJoin=1        ; joins from this PC: world snapshot without waiting for acks (0 = stock)
 
 [Steam]                ; read by the client ASI only
 ; SteamHost=1          ; on the HOST machine — publishes the "Join Game" button

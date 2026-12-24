@@ -4676,8 +4676,9 @@ simple_triggers = [
   # Client identify: every frame, not only in the 0.5 poller below. Its
   # interval is campaign hours (2 s), and the character only loads once this
   # arrives. The ASI gives the Steam account id, or -1 without Steam (username
-  # keying). An own party id means the server's join handler has run; before
-  # that it could not load the character.
+  # keying). Not gated on the own party id: that reaches the client seconds
+  # later, behind the engine's world snapshot. The server keeps an identify
+  # that comes before its join handler has run.
   (0,
    [
       (eq, "$g_coop_identify_sent", 0),
@@ -4686,8 +4687,6 @@ simple_triggers = [
       (neq, "$g_coop_my_steam_acctid", 0),
       (multiplayer_get_my_player, ":my_player"),
       (ge, ":my_player", 0),
-      (player_get_party_id, ":my_party", ":my_player"),
-      (gt, ":my_party", 0),
       (assign, ":acct", "$g_coop_my_steam_acctid"),
       (val_max, ":acct", 0),
       (call_script, "script_coop_identify_send", ":acct"),

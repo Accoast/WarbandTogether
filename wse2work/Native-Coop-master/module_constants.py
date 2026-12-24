@@ -2059,6 +2059,8 @@ slot_player_coop_captive_ransom = 73
 # Join report, debug launcher only (coop_join_report): the server's
 # application time (ms) when the player joined.
 slot_player_coop_join_ms = 74
+# Steam account id + 1 of an identify that came before the join handler ran.
+slot_player_coop_early_ident = 75
 coop_join_step_added     = 0
 coop_join_step_identify  = 1
 coop_join_step_sent      = 2

@@ -10366,6 +10366,15 @@ coop_scripts = [
 		(try_for_players, ":current_player_no", 1),
 			(multiplayer_send_2_int_to_player, ":current_player_no", multiplayer_event_multiplayer_campaign_server_events, multiplayer_event_multiplayer_campaign_server_event_player_joined, ":player_no"),
 		(try_end),
+
+		# The client's identify was here first: load the character now.
+		(try_begin),
+			(player_get_slot, ":early_ident", ":player_no", slot_player_coop_early_ident),
+			(gt, ":early_ident", 0),
+			(player_set_slot, ":player_no", slot_player_coop_early_ident, 0),
+			(val_sub, ":early_ident", 1),
+			(call_script, "script_coop_player_hydrate", ":player_no", ":early_ident"),
+		(try_end),
     ]),
 
 	# Resets every per-process campaign-server state. A world file carries
@@ -16731,7 +16740,15 @@ coop_scripts = [
             (assign, reg1, ":player_no"),
             (assign, reg2, ":acctid"),
             (display_message, "@[IDENT] player {reg1} acctid={reg2}"),
-            (call_script, "script_coop_player_hydrate", ":player_no", ":acctid"),
+            (player_get_party_id, ":ident_party", ":player_no"),
+            (try_begin),
+                (gt, ":ident_party", 0),
+                (call_script, "script_coop_player_hydrate", ":player_no", ":acctid"),
+            (else_try),
+                # The join handler has not run yet; it loads the character.
+                (store_add, ":early_ident", ":acctid", 1),
+                (player_set_slot, ":player_no", slot_player_coop_early_ident, ":early_ident"),
+            (try_end),
         (else_try),
             (eq, ":event_type", multiplayer_event_multiplayer_campaign_request_inv_sync),  # 13
             # Inventory-window open: re-push the authoritative inventory so

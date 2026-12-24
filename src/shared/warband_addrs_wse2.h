@@ -763,6 +763,18 @@ static __inline int mm_encounter_side(void) {
 #define DED_ADDR_NETMGR_DATA       0x903F88
 #define CAMP_ADDR_NETMGR_DATA      0x8CEF20  /* g_multiplayerData (mbnetData) in dedicated_campaign -- PDB (audit d5); previously missing, DED_ twin is a different binary */
 #define DED_ADDR_NUM_PLAYERS_LIMIT 0x8F6E48
+
+/* World snapshot on a campaign join: syncPlayer (stdcall-like, 1 arg, ret 4)
+   queues one event per player, party, troop stack, ... on the joiner. */
+#define CAMP_ADDR_SYNC_PLAYER           0x49DEF0  /* mbnetNetworkServer::syncPlayer */
+#define CAMP_SYNC_PLAYER_PROLOGUE_SIZE  8         /* push ebp; mov ebp,esp; mov eax,0x26F0 */
+#define CAMP_SYNC_PLAYER_PROLOGUE_BYTES { 0x55, 0x8B, 0xEC, 0xB8, 0xF0, 0x26, 0x00, 0x00 }
+#define CAMP_ADDR_PLAYERS_PTR           0x8CEFF0  /* CAMP_ADDR_NETMGR_DATA + 0xD0: mbnetPlayer array */
+#define CAMP_NETPLAYER_SIZE             0x348
+#define CAMP_NETPLAYER_OFF_IP           0x54      /* IPv4, network byte order */
+#define CAMP_NETPLAYER_OFF_EVENTS       0x21C     /* std::vector<mbnetEvent>: first, last */
+#define CAMP_NETEVENT_SIZE              0x228
+#define CAMP_NETEVENT_OFF_RESEND        0x214     /* 0 = in every packet until acked, 1 = once, again only if skipped by a later ack */
 #define DED_ADDR_AGENT_DIE         0x44B090  /* mbAgent::die, 5-byte hookable prologue */
 #define DED_ADDR_TRIGGER_EXECUTE   0x51AB30  /* mbTriggerManager::execute */
 #define DED_ADDR_COMMIT_DEATH      0x492D60

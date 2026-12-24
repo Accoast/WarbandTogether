@@ -10268,7 +10268,9 @@ coop_scripts = [
            (display_message, "@[JOIN] Client: map {reg1}, id {reg2} (kind {reg6}), party {reg3}, sent {reg4} ms by the {reg5?fast:backup} way."),
        (else_try),
            # Sent last, so everything before it has arrived.
-           (display_message, "@[JOIN] Character received, ready to play (sent {reg1} ms after connecting)."),
+           (store_application_time, reg1),
+           (val_sub, reg1, "$g_coop_join_t_map"),
+           (display_message, "@[JOIN] Character received, ready to play {reg1} ms after the map opened."),
        (try_end),
    ]),
 

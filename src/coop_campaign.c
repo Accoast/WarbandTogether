@@ -418,6 +418,56 @@ static DWORD WINAPI battle_poll_thread_func(LPVOID param) {
 /*  Hook installation (called from campaign_init_from_ini)             */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/*  Fast world snapshot for a joiner on this PC                       */
+/*                                                                    */
+/*  The engine repeats an event in every packet until it is acked, so */
+/*  the join snapshot moves one packet (1300 bytes / 250 events) per  */
+/*  round trip, whatever the send rate. Its other resend mode sends   */
+/*  an event once and goes on. Under packet loss that mode can deliver */
+/*  events twice, so it is used only for loopback joins, and not when */
+/*  the Steam tunnel is on: tunnel joiners look like loopback too.    */
+/* ------------------------------------------------------------------ */
+
+typedef void (__fastcall *sync_player_fn)(void *mgr, void *edx, int player_no);
+static DWORD g_sync_trampoline = 0;
+static BYTE  g_sync_saved[CAMP_SYNC_PLAYER_PROLOGUE_SIZE];
+
+static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
+    char *player, *ev, *last;
+    const BYTE *ip;
+    int n = 0;
+
+    ((sync_player_fn)g_sync_trampoline)(mgr, edx, player_no);
+
+    player = *(char **)REBASE(CAMP_ADDR_PLAYERS_PTR) + player_no * CAMP_NETPLAYER_SIZE;
+    ip   = (const BYTE *)(player + CAMP_NETPLAYER_OFF_IP);
+    ev   = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS);
+    last = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS + 4);
+    if (ip[0] == 127) {
+        for (; ev < last; ev += CAMP_NETEVENT_SIZE) {
+            int *resend = (int *)(ev + CAMP_NETEVENT_OFF_RESEND);
+            if (*resend == 0) { *resend = 1; n++; }
+        }
+    }
+    coop_log("[fastjoin] player %d from %d.%d.%d.%d: %d of %d snapshot events sent without waiting\n",
+             player_no, ip[0], ip[1], ip[2], ip[3], n,
+             (int)((last - *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS)) / CAMP_NETEVENT_SIZE));
+}
+
+static void install_fast_join(void) {
+    static const BYTE prologue[] = CAMP_SYNC_PLAYER_PROLOGUE_BYTES;
+    if (!GetPrivateProfileIntA("NetTuning", "FastLocalJoin", 1, g_ini_path) ||
+        GetPrivateProfileIntA("Steam", "SteamHost", 0, g_ini_path)) {
+        coop_log("[fastjoin] off (FastLocalJoin=0 or SteamHost=1)\n");
+        return;
+    }
+    if (hook_install_verified(REBASE(CAMP_ADDR_SYNC_PLAYER), sync_player_detour,
+                              CAMP_SYNC_PLAYER_PROLOGUE_SIZE, prologue,
+                              g_sync_saved, &g_sync_trampoline))
+        coop_log("[fastjoin] on for joins from this PC\n");
+}
+
 static void install_hooks(void) {
     /* The personality's PDB-derived frame function (the client VA
        ADDR_CAMPAIGN_TICK is a DIFFERENT binary and must never be
@@ -516,6 +566,7 @@ void campaign_init_from_ini(const char *dll_dir) {
 
     if (g_coop_mode == COOP_HOST) {
         install_patches();
+        install_fast_join();
         start_ipc_thread();
     }
 

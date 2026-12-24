@@ -114,7 +114,8 @@ In the last case one lost packet doubled 364 events, one lost ack 455.
 ### Several packets per frame
 
 Still one packet per server frame in the 788 ms above. `fj_burst` now sends
-up to 24 at once and refills as acks come in. Not measured in game yet.
+up to 24 at once and refills as acks come in. **In game, 2026-12-24** (one PC,
+reported by the tester): 300 to 400 ms, no doubled troops seen.
 Emulated with 3861 events of 95 bits, 10 ms frames and acks after 30 ms, on
 the exe's own `sendToPlayer` and ack code: 460 ms before, 80 ms now, 43
 packets both times, nothing missing or doubled. In the real server process the

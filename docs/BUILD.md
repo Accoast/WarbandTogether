@@ -12,7 +12,7 @@ This is the ONLY module system directory. There is no other copy. All edits go h
 - Visual Studio with the MSVC x86 toolset (C layer)
 - Mount & Blade: Warband 1.174 installed (Steam), with the WSE2 rev-1145 binaries in the game directory. WSE2 is **pinned at revision 1145** (v1.1.4.5, Mar 2026): every hook address and binary patch is keyed to those exact binaries, so a different WSE2 build will not work. Release zips ship them pre-patched; from source, apply the four client exe patches in `docs/wse2-binary-patches.md`
 - A `Modules\NativeCoop\` directory in the game install
-- `wse2work/Native-Coop-master/module_info.py` — set `export_dir` to your game's `Modules/NativeCoop/` path (this is where the build writes its output)
+- The environment variable `GAMEDIR` set to your game directory, e.g. `setx GAMEDIR "G:\SteamLibrary\steamapps\common\MountBlade Warband"` (then open a new terminal). The module build writes to `Modules\NativeCoop\` in it and `build\deploy.bat` copies there. Without it the module build uses the default `export_dir` in `wse2work/Native-Coop-master/module_info.py`
 
 ## Module Build (Full)
 
@@ -46,9 +46,10 @@ Environment quirks:
   correct directory — hardened Windows setups exclude the current
   directory from cmd's executable search
   (`NoDefaultCurrentDirectoryInExe`). Invoke it as `.\build_module.bat`.
-- **`python` on PATH must be Python 2.7** — with Python 3 first, every
-  step dies with `SyntaxError: Missing parentheses in call to 'print'`.
-  Prepend `C:\Python27` to PATH for the invocation (as above).
+- **The build must run on Python 2.7** — with Python 3 every step dies with
+  `SyntaxError: Missing parentheses in call to 'print'`. `build_module.bat`
+  uses the environment variable `PYTHON27` (full path of `python.exe`), else
+  `C:\Python27\python.exe`, else `python` on PATH.
 
 Alternatively, run each step explicitly with the 2.7 interpreter:
 

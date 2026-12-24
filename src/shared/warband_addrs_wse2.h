@@ -772,7 +772,13 @@ static __inline int mm_encounter_side(void) {
 #define CAMP_ADDR_PLAYERS_PTR           0x8CEFF0  /* CAMP_ADDR_NETMGR_DATA + 0xD0: mbnetPlayer array */
 #define CAMP_NETPLAYER_SIZE             0x348
 #define CAMP_NETPLAYER_OFF_IP           0x54      /* IPv4, network byte order */
+#define CAMP_NETPLAYER_OFF_STATUS       0x0       /* 2 = connected */
+#define CAMP_NETPLAYER_OFF_ACKED        0x198     /* newest of our packets the client acked */
 #define CAMP_NETPLAYER_OFF_EVENTS       0x21C     /* std::vector<mbnetEvent>: first, last */
+#define CAMP_NETPLAYER_OFF_INFLIGHT     0x24C     /* std::vector<packet info *>: first, last; info+0 = packet number */
+#define CAMP_NETPLAYER_OFF_PING         0x2CE     /* int16, ms */
+#define CAMP_NETPLAYER_OFF_UPLOAD       0x2FC     /* bytes/s, AIMD */
+#define CAMP_NETPLAYER_OFF_NEXT_SEND    0x300     /* double, seconds: no packet before this */
 #define CAMP_NETEVENT_SIZE              0x228
 #define CAMP_NETEVENT_OFF_RESEND        0x214     /* 0 = in every packet until acked, 1 = once, again only if skipped by a later ack */
 #define DED_ADDR_AGENT_DIE         0x44B090  /* mbAgent::die, 5-byte hookable prologue */

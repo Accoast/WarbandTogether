@@ -206,8 +206,137 @@ static void stop_ipc_thread(void) {
     coop_log("ipc thread stopped\n");
 }
 
+/* ------------------------------------------------------------------ */
+/*  Fast join for a joiner on this PC                                 */
+/*                                                                    */
+/*  The engine repeats an event in every packet until it is acked, so */
+/*  a join moves one packet (1300 bytes / 250 events) per round trip, */
+/*  whatever the send rate. Its other resend mode sends an event once */
+/*  and goes on. Until the join is through, every event queued for    */
+/*  the joiner gets that mode and a packet may leave every frame.     */
+/*  Under packet loss the mode can deliver events twice, so this is   */
+/*  for loopback joins only, and off when the Steam tunnel is on:     */
+/*  tunnel joiners look like loopback too. See docs/flows/            */
+/*  campaign-join.md.                                                 */
+/* ------------------------------------------------------------------ */
+
+#define FJ_MAX_PLAYERS   250
+#define FJ_MAX_UNACKED   32      /* packets; the engine's own packet queue holds 100 */
+#define FJ_TRICKLE_MS    100     /* packet rate while over that limit */
+#define FJ_QUIET_MS      2000    /* queue empty this long = join is through */
+#define FJ_LIMIT_MS      10000
+#define FJ_TRACE_MS      250
+#define FJ_HOLD          1e18    /* next-send time that never comes */
+
+typedef void (__fastcall *sync_player_fn)(void *mgr, void *edx, int player_no);
+static DWORD g_sync_trampoline = 0;
+static BYTE  g_sync_saved[CAMP_SYNC_PLAYER_PROLOGUE_SIZE];
+
+/* Main thread only: syncPlayer and the frame hook both run there. */
+static struct {
+    int   player_no;            /* 0 = nobody; one local joiner at a time */
+    DWORD start, last_busy, last_trace, last_sent;
+    int   snapshot_ms;          /* -1 until the queue was empty once */
+} g_fj;
+
+static char *fj_player(int player_no) {
+    return *(char **)REBASE(CAMP_ADDR_PLAYERS_PTR) + player_no * CAMP_NETPLAYER_SIZE;
+}
+
+/* Switches every queued event to "send once"; returns the queue length. */
+static int fj_send_once(char *player) {
+    char *ev   = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS);
+    char *last = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS + 4);
+    int n = 0;
+    for (; ev < last; ev += CAMP_NETEVENT_SIZE, n++) {
+        int *resend = (int *)(ev + CAMP_NETEVENT_OFF_RESEND);
+        if (*resend == 0) *resend = 1;
+    }
+    return n;
+}
+
+static int fj_unacked(const char *player) {
+    int **info = *(int ***)(player + CAMP_NETPLAYER_OFF_INFLIGHT);
+    int **last = *(int ***)(player + CAMP_NETPLAYER_OFF_INFLIGHT + 4);
+    int acked  = *(int *)(player + CAMP_NETPLAYER_OFF_ACKED);
+    int n = 0;
+    for (; info < last; info++)
+        if (**info > acked) n++;
+    return n;
+}
+
+static void fj_stop(char *player, const char *why) {
+    *(double *)(player + CAMP_NETPLAYER_OFF_NEXT_SEND) = 0.0;
+    coop_log("[fastjoin] player %d done (%s): queue first empty after %d ms, last event confirmed after %d ms\n",
+             g_fj.player_no, why, g_fj.snapshot_ms, (int)(g_fj.last_busy - g_fj.start));
+    g_fj.player_no = 0;
+}
+
+static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
+    char *player;
+    const BYTE *ip;
+    int n;
+
+    ((sync_player_fn)g_sync_trampoline)(mgr, edx, player_no);
+
+    player = fj_player(player_no);
+    ip = (const BYTE *)(player + CAMP_NETPLAYER_OFF_IP);
+    if (ip[0] != 127 || player_no <= 0 || player_no >= FJ_MAX_PLAYERS) {
+        coop_log("[fastjoin] player %d from %d.%d.%d.%d: stock join\n",
+                 player_no, ip[0], ip[1], ip[2], ip[3]);
+        return;
+    }
+    n = fj_send_once(player);
+    g_fj.player_no = player_no;
+    g_fj.start = g_fj.last_busy = g_fj.last_trace = g_fj.last_sent = GetTickCount();
+    g_fj.snapshot_ms = -1;
+    coop_log("[fastjoin] player %d from this PC: %d events of world data\n", player_no, n);
+}
+
+/* Every frame, before the engine's own tick and send. */
+static void fj_on_frame(void) {
+    char *player;
+    double *next_send;
+    DWORD now;
+    int queued, unacked;
+
+    if (!g_fj.player_no) return;
+    player = fj_player(g_fj.player_no);
+    if (*(int *)(player + CAMP_NETPLAYER_OFF_STATUS) != 2) {
+        g_fj.player_no = 0;
+        return;
+    }
+    now     = GetTickCount();
+    queued  = fj_send_once(player);
+    unacked = fj_unacked(player);
+
+    if (queued) g_fj.last_busy = now;
+    else if (g_fj.snapshot_ms < 0) g_fj.snapshot_ms = (int)(now - g_fj.start);
+
+    if (now - g_fj.last_trace >= FJ_TRACE_MS && now - g_fj.last_busy < FJ_TRACE_MS) {
+        g_fj.last_trace = now;
+        coop_log("[fastjoin] %5d ms: %d events left, %d packets unconfirmed, ping %d, limit %d B/s\n",
+                 (int)(now - g_fj.start), queued, unacked,
+                 *(short *)(player + CAMP_NETPLAYER_OFF_PING),
+                 *(int *)(player + CAMP_NETPLAYER_OFF_UPLOAD));
+    }
+    if (now - g_fj.last_busy >= FJ_QUIET_MS) { fj_stop(player, "through"); return; }
+    if (now - g_fj.start >= FJ_LIMIT_MS)     { fj_stop(player, "time limit"); return; }
+    /* A client that hitches must not be flooded: lost packets double events.
+       With an empty queue the engine paces itself again, but a hold must not
+       outlive the queue. */
+    next_send = (double *)(player + CAMP_NETPLAYER_OFF_NEXT_SEND);
+    if (queued && unacked >= FJ_MAX_UNACKED && now - g_fj.last_sent < FJ_TRICKLE_MS) {
+        *next_send = FJ_HOLD;
+    } else if (queued || *next_send == FJ_HOLD) {
+        *next_send = 0.0;
+        g_fj.last_sent = now;
+    }
+}
+
 static void coop_on_frame(void) {
     crash_heartbeat();
+    fj_on_frame();
 }
 
 /* ------------------------------------------------------------------ */
@@ -417,43 +546,6 @@ static DWORD WINAPI battle_poll_thread_func(LPVOID param) {
 /* ------------------------------------------------------------------ */
 /*  Hook installation (called from campaign_init_from_ini)             */
 /* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/*  Fast world snapshot for a joiner on this PC                       */
-/*                                                                    */
-/*  The engine repeats an event in every packet until it is acked, so */
-/*  the join snapshot moves one packet (1300 bytes / 250 events) per  */
-/*  round trip, whatever the send rate. Its other resend mode sends   */
-/*  an event once and goes on. Under packet loss that mode can deliver */
-/*  events twice, so it is used only for loopback joins, and not when */
-/*  the Steam tunnel is on: tunnel joiners look like loopback too.    */
-/* ------------------------------------------------------------------ */
-
-typedef void (__fastcall *sync_player_fn)(void *mgr, void *edx, int player_no);
-static DWORD g_sync_trampoline = 0;
-static BYTE  g_sync_saved[CAMP_SYNC_PLAYER_PROLOGUE_SIZE];
-
-static void __fastcall sync_player_detour(void *mgr, void *edx, int player_no) {
-    char *player, *ev, *last;
-    const BYTE *ip;
-    int n = 0;
-
-    ((sync_player_fn)g_sync_trampoline)(mgr, edx, player_no);
-
-    player = *(char **)REBASE(CAMP_ADDR_PLAYERS_PTR) + player_no * CAMP_NETPLAYER_SIZE;
-    ip   = (const BYTE *)(player + CAMP_NETPLAYER_OFF_IP);
-    ev   = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS);
-    last = *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS + 4);
-    if (ip[0] == 127) {
-        for (; ev < last; ev += CAMP_NETEVENT_SIZE) {
-            int *resend = (int *)(ev + CAMP_NETEVENT_OFF_RESEND);
-            if (*resend == 0) { *resend = 1; n++; }
-        }
-    }
-    coop_log("[fastjoin] player %d from %d.%d.%d.%d: %d of %d snapshot events sent without waiting\n",
-             player_no, ip[0], ip[1], ip[2], ip[3], n,
-             (int)((last - *(char **)(player + CAMP_NETPLAYER_OFF_EVENTS)) / CAMP_NETEVENT_SIZE));
-}
 
 static void install_fast_join(void) {
     static const BYTE prologue[] = CAMP_SYNC_PLAYER_PROLOGUE_BYTES;

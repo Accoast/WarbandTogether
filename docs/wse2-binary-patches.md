@@ -132,6 +132,43 @@ that period — `max()` dominates — so AIMD (`AimdFloor`/`AimdStep`) remains
 the bandwidth authority. RE: `patches/WarbandDedicated/findings.md` ("Campaign server periodic
 load") and the 2026-09-20 backlog-period RE (deployed 1145 exes).
 
+### Changed-Row List Guard — Runtime
+
+| Field | Value |
+|-------|-------|
+| Hook | 0x49A330, prologue `55 8B EC B8 E8 D4 01 00` |
+| Why | It lists a client's changed map rows in a stack array of 10000 without a bounds check; a join after hours of uptime crashed the server at 0x49B74F |
+| Effect | At most 9000 rows per packet, the rest in later packets (`send_replication_detour`) |
+
+Details: `docs/flows/campaign-server-tick.md`, audit row 9.
+
+### Fast Local Join — Runtime (`[NetTuning] FastLocalJoin`)
+
+| Field | Value |
+|-------|-------|
+| Hook | `syncPlayer` 0x49DEF0, prologue `55 8B EC B8 F0 26 00 00` |
+| Direct call | `sendToPlayer` 0x499D30 (`this` = 0x935500), up to 24 times per frame, under the engine's send lock 0x9354CC |
+| Writes | Packet number 0x8CF21C, +1 per extra packet; resend mode `mbnetEvent+0x214`; next-send time `mbnetPlayer+0x300` |
+| Knob | `FastLocalJoin` 1 default, 0 = stock; always off with `SteamHost=1` |
+
+Details: `docs/flows/campaign-join.md`.
+
+### Ack Search Stops Early (not applied)
+
+**Status: tested in an emulator only, NOT applied.** The ack code 0x499890
+stops at the first queued event older than the one it looks for. After a lost
+packet, events that did arrive are never removed, and in resend mode 1 they are
+sent twice.
+
+| Field | Value |
+|-------|-------|
+| Address | 0x499975 |
+| Original | `7C 10` (`jl 0x499987`) |
+| Candidate | `90 90` (NOP) |
+| Effect | One lost packet: 1710 doubled events before, 0 after. A lost ack still doubles events, and what is sent again arrives late |
+
+Needed for a fast join over the network, not enough alone.
+
 ---
 
 ## mb_warband_wse2.exe — multiplayer_connect_to_server Fix

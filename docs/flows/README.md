@@ -22,7 +22,7 @@ anchors, invariants) and audits it against native/engine ground truth
 | Party screen sync (roster, dismiss, upgrade) | `party-screen-sync.md` | audited |
 | Steam P2P tunnel (internet transport, no port forwarding; + Join Game invites & server password since phase 4) | `steam-tunnel.md` | audited |
 | Campaign server tick (frame loop, simple-trigger clock, party replication, per-client send pacing) | `campaign-server-tick.md` | audited (engine side); D1 done `562482c`, D2/D4 implemented-unverified, D3 apply-verified |
-| Campaign join (identify, world snapshot, character load) | `campaign-join.md` | draft; identify runtime-verified, fast local snapshot implemented-unverified |
+| Campaign join (identify, world snapshot, character load) | `campaign-join.md` | draft; identify and fast local snapshot runtime-verified on one PC, network joiners still stock |
 
 ## Engine findings map
 

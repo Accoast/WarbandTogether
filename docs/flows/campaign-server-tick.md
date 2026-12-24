@@ -70,6 +70,9 @@ sequenceDiagram
 | 17 | Site addresses | `src/shared/warband_addrs_wse2.h` | `CAMP_/DED_NT_BACKLOG_CEIL_*` | |
 | 18 | Frame cap (D4) | `deploy/configs/server_config.ini` | `iMaxFrameRate=100` | |
 | 19 | Debug reveal plumbing: `COOP_DEBUG_REVEAL` env -> `coop server cfg campaign.wsedict{debug reveal}` -> `$g_coop_debug_reveal` (spaces on disk: the module's `@coop_server_cfg_campaign` / `@debug_reveal` lose their underscores at quick-string load) | `deploy/scripts/coop_launch_all_debug.bat`, `src/coop_campaign.c` (env read 282–284, call 312), `src/coop_config.c`, `module_coop_scripts.py` | `coop_config.c` 55 / 18270 | `wsedict_set_int(d, "debug reveal", ...)` / `coop_apply_server_cfg` |
+| 20 | List a client's changed map rows; stack array of 10000 | campaign exe | 0x49A330 (called at 0x49A07C) | called from `sendToPlayer` |
+| 21 | Guard for anchor 20 | `src/coop_campaign.c` | 233 | `send_replication_detour`, installed by `install_row_guard` |
+| 22 | Hang watchdog, heartbeat from `coop_on_frame` | `src/shared/crash_report.c` | `watchdog_thread` | `crash_heartbeat`, `crash_set_player_count` |
 
 ## State & events
 
@@ -132,7 +135,9 @@ sequenceDiagram
 | 5 | Main loop at 240 fps | `server_config.ini` 240 -> 100 (`197f230`) | Sends cap at 30 Hz per client (`computePacketValues` floor 0x887BC0); every frame still walks all parties (anchor 8) and runs per-party `frameMove`; campaign time integrates from dt so the cap is CPU only | OK (D4, config, not runtime-tested) |
 | 6 | Simple-trigger interval unit on this personality | Autosave `(300, ...)` (`module_simple_triggers.py` 4616; debug launch `(75, ...)`), commented as campaign hours | `mbSimpleTrigger::execute` 0x4E5FF0 compares against timer 1 = the campaign date clock (same accumulator `mbGame::frameMove` divides by 100000 for `m_hour`), advanced at 0.25 h per real second -> 1 game hour = 4 s, so 300 = 20 min, 6 = 24 s, 24 = 96 s. A first-pass reading called it seconds; the deeper trace says hours | OK -- campaign hours, runtime-verified 2026-10-03 (wages_morale gate step 0: the `(1, ...)` trigger fired exactly once per campaign hour, `[TICK] hour H, fires 1` for hours 398-421). 300 = 20 real min with a player online, 75 = 5 real min |
 | 7 | `stop_time` pauses the campaign server clock | Console `campaign_pause` uses opcode 3608 | `mbGame::m_paused` (+0x39C) has one writer, the ctor (= 0); 3608 is a mission-pause op. The clock never stops on this personality | DIVERGES (documented, no fix requested) |
-| 8 | Plugin per-frame work | `coop_on_frame` heartbeat + one global read | Negligible; IPC on its own thread | OK |
+| 8 | Plugin per-frame work | `coop_on_frame` heartbeat + one global read; more only while a local join runs (`fj_on_frame`, at most 10 s) | Negligible; IPC on its own thread | OK |
+| 9 | Join on a server that ran for hours | At most 9000 rows listed per packet (anchor 21) | Stock bug: no bounds check on the 10000 entries (anchor 20), access violation at 0x49B74F. Reached with more than 2500 parties once every row has changed. In the real exe with made-up parties: without the guard 2200 parties finish and 2600 crash; with it 7000 finish and all rows arrive | OK, checked under Wine, not in a real long run yet |
+| 10 | Hang report on an idle server | None at 0 players (anchor 22) | Stock skips the game tick in ~99% of frames at 0 players (`[0x8CEF90]` = 0, `rand` against 0.01 at 0x43B683), so gaps over the watchdog's 10 s happen by chance. Those reports carry code 0xDEAD0001 and are not crashes. Three of the four reports checked from 2026-12-24 were such false alarms. They also showed the loader's thread, which had ended, instead of the main thread | OK, build-verified, not runtime-tested |
 
 ## Fix list
 

@@ -1,10 +1,9 @@
 # Flow: Campaign Join (identify, world snapshot, character load)
 
-**Status:** DRAFT. Identify (row 1) and the fast snapshot (row 3) for joins
-from 127.0.0.1 runtime-verified 2026-12-24; joins from the PC's LAN address
-not tested yet
-**Validated against commit:** `faster-join` `8b8299f` + the join patches of
-2026-12-24. Engine VAs from RE 2026-12-24 against the deployed 1145 campaign
+**Status:** DRAFT. Identify (row 1) and the fast snapshot (row 3)
+runtime-verified 2026-12-24 on one PC. Network joiners still get the stock
+snapshot (row 2)
+**Validated against commit:** `faster-join` `2b69380`. Engine VAs from RE 2026-12-24 against the deployed 1145 campaign
 exe, without the workbench project; function names marked * are ours.
 
 ## Scope
@@ -111,6 +110,16 @@ assumed; the exe's own code of anchors 11 and 12, 4500 made-up events of
 
 In the last case one lost packet doubled 364 events, one lost ack 455.
 
+### Results so far
+
+One PC, debug launcher, 2026-12-24, first map frame to character received:
+
+| Build | Time |
+|-------|------|
+| Stock snapshot | 2.6 to 2.8 s |
+| Resend mode 1, one packet per frame | 0.7 to 0.8 s |
+| Resend mode 1, up to 24 packets per frame | 0.3 to 0.4 s |
+
 ### Several packets per frame
 
 Still one packet per server frame in the 788 ms above. `fj_burst` now sends
@@ -123,6 +132,20 @@ plugin's own loop sent the same queue in two rounds, 24 + 19 packets.
 
 The server exe reads up to 1000 datagrams per frame and keeps 100 per player.
 The client is assumed to do the same; its exe was not looked at.
+
+**What limits it now is the client's reply time**, because 43 packets need two
+rounds of 24. Same emulation, other ack delays:
+
+| Ack after | World data confirmed after |
+|-----------|----------------------------|
+| 15 ms | 50 ms |
+| 30 ms | 80 ms |
+| 50 ms | 120 ms |
+| 70 ms | 160 ms |
+
+The server adds no wait: it empties its packet queue every frame (send sweep
+0x499B80, flush 0x484630). The rest of the 300 to 400 ms has not been split up:
+it also holds the identify, the character load and its way back.
 
 **Packet loss** is what keeps this off the network. The ack code (anchor 12)
 stops at the first event older than the one it looks for (`jl` at 0x499975).
@@ -155,7 +178,7 @@ Single player has no join; "native" here is the stock engine.
 |---|----------|---------------|--------------------------------|---------|
 | 1 | Server learns who the player is | First map frame with the id (5) | No native counterpart. Before: waited for the own party id, so always fell back to the 2 s poller (334 and 1802 ms seen); now 26 ms | OK, runtime-verified 2026-12-24 |
 | 2 | Snapshot to network joiners | Stock | Mode 0, one packet per round trip (1, 11-13) | OK (stock, slow; see Open questions) |
-| 3 | Snapshot to a joiner on this PC | Mode 1 (2) | Same as row 2 | OK for 127.0.0.1, runtime-verified 2026-12-24; from the LAN address not tested yet |
+| 3 | Snapshot to a joiner on this PC | Mode 1, up to 24 packets per frame (2, 14) | Same as row 2 | OK, runtime-verified 2026-12-24: 300 to 400 ms, no doubled troops seen |
 
 ## Fix list
 
@@ -163,8 +186,11 @@ None.
 
 ## Open questions
 
-- Row 3 in game: a join from the server browser (LAN address), and that no
-  troop stack is doubled.
+- What the 300 to 400 ms are made of. `[fastjoin]` lines in
+  `warband_coop_host.log` time every burst. How often the client sends its acks
+  is not visible in the server exe; it needs the client exe.
+- Changed map rows (party positions) are not part of the burst. They go out
+  after the events, one packet per send period.
 - Fast snapshot for network joiners: the 0x499975 change covers lost packets,
   not lost acks or late events. Full fix: send a serial with each event and let
   `warband_coop.asi` drop repeats and restore the order. Parked: the client

@@ -763,6 +763,23 @@ static __inline int mm_encounter_side(void) {
 #define DED_ADDR_NETMGR_DATA       0x903F88
 #define CAMP_ADDR_NETMGR_DATA      0x8CEF20  /* g_multiplayerData (mbnetData) in dedicated_campaign -- PDB (audit d5); previously missing, DED_ twin is a different binary */
 #define DED_ADDR_NUM_PLAYERS_LIMIT 0x8F6E48
+
+/* Per-player list of changed map rows: (player_no, packet, info), ret 0xC.
+   Its stack array holds 10000 entries and is not bounds-checked. */
+#define CAMP_ADDR_SEND_REPLICATION           0x49A330
+#define CAMP_SEND_REPLICATION_PROLOGUE_SIZE  8    /* push ebp; mov ebp,esp; mov eax,0x1D4E8 */
+#define CAMP_SEND_REPLICATION_PROLOGUE_BYTES { 0x55, 0x8B, 0xEC, 0xB8, 0xE8, 0xD4, 0x01, 0x00 }
+#define CAMP_ADDR_RESIZE_ROW_STATES     0x494200  /* std::vector<row state>::resize, thiscall(n) */
+#define CAMP_ADDR_GAME_PTR              0x8CC4AC  /* mbGame *; +0x13D08 = party count */
+#define CAMP_GAME_OFF_NUM_PARTIES       0x13D08
+#define CAMP_ADDR_ROWS_PER_PARTY        0x8C303C
+#define CAMP_ADDR_PARTY_ROWS_PTR        0x8CF0E8  /* row array, 24 bytes each, +0x14 = packet of last change */
+#define CAMP_PARTY_ROW_SIZE             24
+#define CAMP_PARTY_ROW_OFF_CHANGED      0x14
+#define CAMP_NETPLAYER_OFF_ROW_STATES   0x188     /* std::vector, 12 bytes each, +4 = newest change the client has */
+#define CAMP_ADDR_PLAYERS_PTR           0x8CEFF0  /* CAMP_ADDR_NETMGR_DATA + 0xD0: mbnetPlayer array */
+#define CAMP_NETPLAYER_SIZE             0x348
+
 #define DED_ADDR_AGENT_DIE         0x44B090  /* mbAgent::die, 5-byte hookable prologue */
 #define DED_ADDR_TRIGGER_EXECUTE   0x51AB30  /* mbTriggerManager::execute */
 #define DED_ADDR_COMMIT_DEATH      0x492D60

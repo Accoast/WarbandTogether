@@ -206,6 +206,77 @@ static void stop_ipc_thread(void) {
     coop_log("ipc thread stopped\n");
 }
 
+/* ------------------------------------------------------------------ */
+/*  Guard for the engine's list of changed map rows                   */
+/*                                                                    */
+/*  For every packet the engine lists the map rows (4 per party) that */
+/*  changed since the player got them, in a stack array of 10000 with */
+/*  no bounds check. A joiner needs every row that changed since the  */
+/*  server started, so on a server that ran for hours a join wrote    */
+/*  past the array and crashed it. Rows over the limit are hidden for */
+/*  one call; the next packets list them once earlier rows are sent.  */
+/* ------------------------------------------------------------------ */
+
+#define RG_MAX_LISTED  9000     /* leaves room for the rows of 250 players, 2 each */
+#define RG_MAX_ROWS    32768    /* the engine's row numbers are 16-bit signed */
+
+typedef void (__fastcall *send_replication_fn)(void *ecx, void *edx, int player_no,
+                                               void *packet, void *info);
+typedef void (__fastcall *resize_row_states_fn)(void *vec, void *edx, unsigned n);
+static DWORD g_rg_trampoline = 0;
+static BYTE  g_rg_saved[CAMP_SEND_REPLICATION_PROLOGUE_SIZE];
+static int   g_rg_hidden[RG_MAX_ROWS];
+static DWORD g_rg_old[RG_MAX_ROWS];
+
+typedef struct { DWORD sent, has; BYTE flag, pad[3]; } rg_row_state;
+
+static void __fastcall send_replication_detour(void *ecx, void *edx, int player_no,
+                                               void *packet, void *info) {
+    static DWORD last_log = 0;
+    char *player = *(char **)REBASE(CAMP_ADDR_PLAYERS_PTR) + player_no * CAMP_NETPLAYER_SIZE;
+    char *game   = *(char **)REBASE(CAMP_ADDR_GAME_PTR);
+    char *rows   = *(char **)REBASE(CAMP_ADDR_PARTY_ROWS_PTR);
+    char *vec    = player + CAMP_NETPLAYER_OFF_ROW_STATES;
+    int n = *(int *)(game + CAMP_GAME_OFF_NUM_PARTIES) * *(int *)REBASE(CAMP_ADDR_ROWS_PER_PARTY);
+    int hidden = 0, listed = 0, i;
+    rg_row_state *st;
+
+    /* Fewer rows than the limit cannot overflow. */
+    if (n > RG_MAX_LISTED) {
+        if (n > RG_MAX_ROWS) n = RG_MAX_ROWS;
+        if (n > (*(char **)(vec + 4) - *(char **)vec) / (int)sizeof(*st))
+            ((resize_row_states_fn)REBASE(CAMP_ADDR_RESIZE_ROW_STATES))(vec, NULL, n);
+        st = *(rg_row_state **)vec;
+        for (i = 0; i < n; i++) {
+            DWORD changed = *(DWORD *)(rows + i * CAMP_PARTY_ROW_SIZE + CAMP_PARTY_ROW_OFF_CHANGED);
+            if (st[i].has >= changed || ++listed <= RG_MAX_LISTED) continue;
+            g_rg_hidden[hidden] = i;
+            g_rg_old[hidden++]  = st[i].has;
+            st[i].has = 0xFFFFFFFF;
+        }
+    }
+
+    ((send_replication_fn)g_rg_trampoline)(ecx, edx, player_no, packet, info);
+
+    if (hidden) {
+        st = *(rg_row_state **)vec;
+        for (i = 0; i < hidden; i++) st[g_rg_hidden[i]].has = g_rg_old[i];
+        if (GetTickCount() - last_log >= 10000) {
+            last_log = GetTickCount();
+            coop_log("[rowguard] player %d: %d changed map rows, %d wait for later packets\n",
+                     player_no, listed, hidden);
+        }
+    }
+}
+
+static void install_row_guard(void) {
+    static const BYTE prologue[] = CAMP_SEND_REPLICATION_PROLOGUE_BYTES;
+    if (hook_install_verified(REBASE(CAMP_ADDR_SEND_REPLICATION), send_replication_detour,
+                              CAMP_SEND_REPLICATION_PROLOGUE_SIZE, prologue,
+                              g_rg_saved, &g_rg_trampoline))
+        coop_log("[rowguard] on\n");
+}
+
 static void coop_on_frame(void) {
     crash_heartbeat();
 }
@@ -516,6 +587,7 @@ void campaign_init_from_ini(const char *dll_dir) {
 
     if (g_coop_mode == COOP_HOST) {
         install_patches();
+        install_row_guard();
         start_ipc_thread();
     }
 

@@ -28,6 +28,7 @@ static volatile LONG g_heartbeat = 0;
 static HANDLE g_main_thread = NULL;
 static HANDLE g_watchdog_thread = NULL;
 static volatile LONG g_watchdog_running = 0;
+static const volatile LONG * volatile g_player_count = NULL;
 
 static LONG CALLBACK crash_veh_handler(PEXCEPTION_POINTERS pExInfo);
 static void make_crash_path(char *buf, int buf_size, const char *ext);
@@ -39,7 +40,17 @@ static void write_text_report(PEXCEPTION_POINTERS pExInfo, const char *path,
 /*  Init / Shutdown                                                    */
 /* ------------------------------------------------------------------ */
 
+void crash_set_player_count(const volatile LONG *count) {
+    g_player_count = count;
+}
+
 void crash_heartbeat(void) {
+    /* The beating thread is the main thread. crash_init runs on the
+       loader's thread, which is gone by the time a hang is reported. */
+    if (!g_main_thread)
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
+                        GetCurrentProcess(), &g_main_thread,
+                        THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, 0);
     InterlockedIncrement(&g_heartbeat);
 }
 
@@ -51,6 +62,10 @@ static DWORD WINAPI watchdog_thread(LPVOID param) {
         Sleep(CRASH_WATCHDOG_INTERVAL_MS);
         if (!g_watchdog_running) break;
 
+        if (g_player_count && *g_player_count == 0) {
+            crash_watchdog_rearm(&wd, g_heartbeat);
+            continue;
+        }
         if (crash_watchdog_tick(&wd, g_heartbeat) && g_main_thread) {
             char dmp_path[MAX_PATH];
             char txt_path[MAX_PATH];
@@ -94,9 +109,6 @@ void crash_init(HINSTANCE dll_instance, coop_mode_t mode) {
     SetThreadStackGuarantee(&stack_size);
     g_veh_handle = AddVectoredExceptionHandler(1, crash_veh_handler);
 
-    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(),
-                    GetCurrentProcess(), &g_main_thread,
-                    THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, 0);
     g_watchdog_running = 1;
     g_watchdog_thread = CreateThread(NULL, 0, watchdog_thread, NULL, 0, NULL);
 }

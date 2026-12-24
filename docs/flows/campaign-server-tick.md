@@ -116,6 +116,8 @@ sequenceDiagram
   (`src/coop_campaign.c`) lists at most 9000 per packet; the rest follow in
   later packets. Reproduced and checked in the real exe under Wine with made-up
   parties, not in a real game yet.
+- With nobody connected `mbGame::frameMove` runs in about 1% of frames, so a
+  missing heartbeat is no hang then; the watchdog stays quiet at 0 players.
 - The 0.1 s clamp in `mbCoreGame::frameMove` is on real dt before scaling:
   a stalled server loses campaign time, it never fast-forwards.
 

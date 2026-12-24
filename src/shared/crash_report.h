@@ -19,3 +19,7 @@ void crash_ring_write(const char *msg);
 /* Call every frame from coop_on_frame to signal the watchdog thread.
    If no heartbeat for 10 seconds, watchdog writes a hang dump. */
 void crash_heartbeat(void);
+
+/* While *count is 0 a missing heartbeat is not a hang (the campaign server
+   skips most game frames with nobody connected). */
+void crash_set_player_count(const volatile LONG *count);

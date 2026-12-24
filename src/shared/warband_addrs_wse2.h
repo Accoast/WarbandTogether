@@ -777,6 +777,7 @@ static __inline int mm_encounter_side(void) {
 #define CAMP_PARTY_ROW_SIZE             24
 #define CAMP_PARTY_ROW_OFF_CHANGED      0x14
 #define CAMP_NETPLAYER_OFF_ROW_STATES   0x188     /* std::vector, 12 bytes each, +4 = newest change the client has */
+#define CAMP_ADDR_NUM_NET_PLAYERS       0x8CEF90  /* connected players; at 0 the engine skips ~99% of game frames */
 #define CAMP_ADDR_PLAYERS_PTR           0x8CEFF0  /* CAMP_ADDR_NETMGR_DATA + 0xD0: mbnetPlayer array */
 #define CAMP_NETPLAYER_SIZE             0x348
 

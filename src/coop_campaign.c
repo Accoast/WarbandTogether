@@ -588,6 +588,7 @@ void campaign_init_from_ini(const char *dll_dir) {
     if (g_coop_mode == COOP_HOST) {
         install_patches();
         install_row_guard();
+        crash_set_player_count((const volatile LONG *)REBASE(CAMP_ADDR_NUM_NET_PLAYERS));
         start_ipc_thread();
     }
 

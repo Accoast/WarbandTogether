@@ -123,6 +123,7 @@ One PC, debug launcher, 2026-12-24, first map frame to character received:
 | Stock snapshot | 2.6 to 2.8 s |
 | Resend mode 1, one packet per frame | 0.7 to 0.8 s |
 | Resend mode 1, up to 24 packets per frame | 0.3 to 0.4 s |
+| The same, with anchors 16 and 18 | 0.17 s (one join) |
 
 ### Several packets per frame
 
@@ -155,7 +156,7 @@ found with the client exe and its PDB, 2026-12-24:
    (anchor 19). Otherwise it answers every 33 ms. Anchor 18 opens the gate for
    the send and drops the wait, 10 ms apart at least.
 
-Neither fix is measured in game yet.
+In game with both, 2026-12-24: 171 ms (one join, reported by the tester).
 
 **Packet loss.** The stock removal stops at the first event older than the one
 it looks for (`jl` at 0x499975). After a lost packet, events that did arrive
@@ -198,7 +199,7 @@ None.
 
 ## Open questions
 
-- Anchors 16 and 18 in game: the join time, and a join over the network, which
+- Anchors 16 and 18 on a join over the network, not tested yet: it
   still moves one packet per round trip (row 2) but with faster answers.
 - Changed map rows (party positions) are not part of the burst. They go out
   after the events, one packet per send period.
